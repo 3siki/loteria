@@ -1,5 +1,5 @@
 // 오프라인 캐시 + 하루 한 번 알림 (Android 크롬 홈 화면 앱: periodic sync)
-const VER = 'dini-v1';
+const VER = 'dini-v2';
 const SHELL = [
   './', 'index.html', 'app.js', 'logic.js', 'manifest.webmanifest',
   'data/content.json', 'data/letters.json',
