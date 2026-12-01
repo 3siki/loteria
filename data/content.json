@@ -4285,6 +4285,6 @@
       "main": 0.24,
       "draw": 0.3
     },
-    "main_note": "2026-12-01 통일 테마를 캐주얼 퍼즐 게임 느낌의 새 곡으로 교체(원본 _audio_src/music5_main_casual.mp3). 이전 잔잔한 버전은 _audio_src/music4_main.mp3"
+    "main_note": "2026-12-01 통일 테마 = 편안한 로파이 보사노바 느좋 스타일(원본 _audio_src/music6_main_chill.mp3). 이전 후보: music5_main_casual(캐주얼, 경박하다는 피드백), music4_main(잔잔)"
   }
 }
