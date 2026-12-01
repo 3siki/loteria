@@ -4258,13 +4258,25 @@
     ]
   },
   "music": {
-    "note": "전설 카드가 나온 날 그 카드 음악이 하루 종일 반복. 안전 카드 화면은 무음",
+    "note": "화면에 맞는 음악: 로또 화면=lotto, 전설 카드 나온 날=그 카드 곡, 그 밖=tent(밤 9시~새벽 5시는 tent_night). 안전 카드·조용한 천막은 무음",
     "tracks": {
       "birthday": "music/birthday.mp3",
       "navidad": "music/christmas.mp3",
       "la_dini": "music/fiesta.mp3",
-      "polpe": "music/polpe.mp3"
+      "polpe": "music/polpe.mp3",
+      "tent": "music/tent.mp3",
+      "tent_night": "music/tent_night.mp3",
+      "lotto": "music/lotto.mp3"
     },
-    "volume": 0.35
+    "volume": 0.35,
+    "volumes": {
+      "tent": 0.22,
+      "tent_night": 0.2,
+      "lotto": 0.25,
+      "birthday": 0.35,
+      "navidad": 0.35,
+      "la_dini": 0.35,
+      "polpe": 0.35
+    }
   }
 }

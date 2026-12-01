@@ -51,29 +51,49 @@ function audioInit() {
   try {
     if (navigator.audioSession) navigator.audioSession.type = 'ambient'; // iOS 무음 스위치 따르기
     SFX.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    for (const n of ['shuffle', 'card_flip', 'reveal_normal', 'reveal_shiny']) {
+    for (const n of ['shuffle', 'card_flip', 'reveal_normal', 'reveal_shiny', 'tap', 'pick', 'legendary', 'lotto_ball', 'letter', 'milestone', 'page', 'polpe', 'rain']) {
       fetch(`sfx/${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null))
         .then((b) => b && SFX.ctx.decodeAudioData(b)).then((d) => { if (d) SFX.buf[n] = d; }).catch(() => {});
     }
   } catch (e) { /* 소리 없이 */ }
 }
-function sfx(n) {
+function sfx(n, vol = 0.7) {
   if (!S.settings.sound || !SFX.ctx || !SFX.buf[n]) return;
   SFX.ctx.resume?.();
   const s = SFX.ctx.createBufferSource();
   s.buffer = SFX.buf[n];
-  const g = SFX.ctx.createGain(); g.gain.value = 0.7;
+  const g = SFX.ctx.createGain(); g.gain.value = vol;
   s.connect(g).connect(SFX.ctx.destination); s.start();
+}
+function buzz(p) { try { if (S.settings.sound) navigator.vibrate?.(p); } catch {} }
+// 종이 조각(파펠 피카도)이 흩날리기
+function confetti(n = 24) {
+  const box = document.createElement('div'); box.className = 'confetti';
+  const cols = ['#c8372d', '#e3a92b', '#e86aa0', '#4fa3c7', '#e8752a', '#3f8f5a'];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i');
+    p.style.left = Math.random() * 100 + '%';
+    p.style.background = cols[i % cols.length];
+    p.style.animationDuration = 1.6 + Math.random() * 1.6 + 's';
+    p.style.animationDelay = Math.random() * 0.4 + 's';
+    p.style.setProperty('--sx', (Math.random() * 120 - 60) + 'px');
+    box.appendChild(p);
+  }
+  document.getElementById('app').appendChild(box);
+  setTimeout(() => box.remove(), 3800);
 }
 function rainOn() {
   if (!S.settings.sound || !SFX.ctx || SFX.rain) return;
   const ctx = SFX.ctx; ctx.resume?.();
-  const len = ctx.sampleRate * 2, b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.04 * w) / 1.04; d[i] = last * 3; }
+  let b = SFX.buf.rain;
+  if (!b) {
+    const len = ctx.sampleRate * 2; b = ctx.createBuffer(1, len, ctx.sampleRate); const d = b.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.04 * w) / 1.04; d[i] = last * 3; }
+  }
   const src = ctx.createBufferSource(); src.buffer = b; src.loop = true;
-  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400;
-  const g = ctx.createGain(); g.gain.value = 0; g.gain.linearRampToValueAtTime(0.35, ctx.currentTime + 2);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = SFX.buf.rain ? 9000 : 1400;
+  const g = ctx.createGain(); g.gain.value = 0; g.gain.linearRampToValueAtTime(SFX.buf.rain ? 0.6 : 0.35, ctx.currentTime + 2);
   src.connect(f).connect(g).connect(ctx.destination); src.start();
   SFX.rain = { src, g };
 }
@@ -104,7 +124,7 @@ async function musicPlay(id) {
     SFX.ctx.resume?.();
     const src = SFX.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
     const g = SFX.ctx.createGain(); g.gain.value = 0;
-    g.gain.linearRampToValueAtTime(C.music.volume ?? 0.35, SFX.ctx.currentTime + 1.2);
+    g.gain.linearRampToValueAtTime(C.music.volumes?.[id] ?? C.music.volume ?? 0.35, SFX.ctx.currentTime + 1.5);
     src.connect(g).connect(SFX.ctx.destination); src.start();
     MUSIC.src = src; MUSIC.gain = g;
   } catch (e) { /* 음악 없이 */ }
@@ -115,11 +135,20 @@ function musicStop() {
   const { src, gain } = MUSIC; MUSIC.src = MUSIC.gain = null;
   try { gain.gain.cancelScheduledValues(SFX.ctx.currentTime); gain.gain.setValueAtTime(gain.gain.value, SFX.ctx.currentTime); gain.gain.linearRampToValueAtTime(0, SFX.ctx.currentTime + 0.6); setTimeout(() => src.stop(), 700); } catch {}
 }
-// 오늘 전설 카드가 나왔으면 그 음악, 아니면 끔
-function musicSync() {
+// 지금 화면에 맞는 음악: 로또 화면 > 오늘 전설 카드 > 천막(밤 9시~새벽 5시는 밤 천막)
+MUSIC.quiet = false; // 안전 카드·조용한 천막에서는 음악 없음
+function wantTrack() {
+  if (MUSIC.quiet) return null;
+  if (tab === 'lotto') return 'lotto';
   const rec = L.drawnToday(S, today());
   const leg = S.draws.filter((d) => d.day === today() && d.grade === 'legendary').pop();
-  if (leg && rec) musicPlay(leg.cardId); else musicStop();
+  if (leg && rec) return leg.cardId;
+  const h = L.kstClock(now()).h;
+  return h >= 21 || h < 5 ? 'tent_night' : 'tent';
+}
+function musicSync() {
+  const id = wantTrack();
+  if (id) musicPlay(id); else musicStop();
 }
 
 // ---------- 흔들기 ----------
@@ -130,7 +159,7 @@ async function askMotion() {
       await DeviceMotionEvent.requestPermission();
   } catch (e) { /* 누르기 버튼으로 */ }
 }
-function listenShake(cb) {
+function listenShake(cb, onMove) {
   stopShake();
   let last = null, hits = [];
   MOTION.fn = (e) => {
@@ -138,7 +167,8 @@ function listenShake(cb) {
     if (last) {
       const d = Math.abs(a.x - last.x) + Math.abs(a.y - last.y) + Math.abs(a.z - last.z);
       const t = Date.now();
-      if (d > 22) { hits = hits.filter((h) => t - h < 900); hits.push(t); if (hits.length >= 3) { stopShake(); cb(); } }
+      if (d > 10 && onMove) onMove(Math.min(1, d / 30));
+      if (d > 22) { hits = hits.filter((h) => t - h < 900); hits.push(t); buzz(15); if (hits.length >= 3) { stopShake(); cb(); } }
     }
     last = { x: a.x, y: a.y, z: a.z };
   };
@@ -228,7 +258,9 @@ function go(t) {
   document.querySelectorAll('main section').forEach((s) => s.classList.toggle('on', s.id === 's-' + t));
   $('#main').scrollTop = 0;
   stopShake();
+  MUSIC.quiet = false;
   ({ home: renderHub, today: renderToday, album: renderAlbum, stats: renderStats, lotto: renderLotto, roro: renderRoro })[t]();
+  if (SFX.ctx && !busy) musicSync();
 }
 
 // ================= 오늘 카드 =================
@@ -244,7 +276,7 @@ function renderToday() {
 }
 
 function home() {
-  musicStop();
+  musicSync();
   $('#s-today').innerHTML = `
     <div class="roro-wrap">
       <div class="bubble">오늘 기분은 어때? 골라 주면 카드가 달라져.</div>
@@ -295,6 +327,8 @@ function renderHub() {
     <div class="home-bg"></div>
     <div class="scene-home">
       <img src="img/home.jpg" alt="" draggable="false">
+      <div class="bulbs">${[[3,15.2],[13,13.4],[22.5,12.2],[33,11.4],[44,10.9],[56,10.9],[67,11.4],[77.5,12.2],[87,13.4],[97,15.2]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${(i * 0.37) % 2.2}s"></i>`).join('')}</div>
+      <div class="stars">${[[46,4.6],[60,8.2],[33,8.6],[70,16.5],[18,17.5]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${i * 0.6}s"></i>`).join('')}</div>
       ${spot('today', 'deck' + (rec ? '' : ' glow'), [27, 19.5, 31, 26], '🃏 오늘의 운세 카드', rec ? `오늘: ${esc(recCard.name_ko)} ✓` : '눌러서 뽑기')}
       ${spot('lotto', 'cage', [1, 29, 28, 14], '🎱 로또 번호', `${W.round}회 · ${sets}/5`)}
       ${spot('stats', 'board', [2.5, 69, 40, 23], '📊 통계', `연속 ${current}일 · ${total}장`)}
@@ -339,7 +373,11 @@ function readyShake(m, level) {
   const go_ = () => { stopShake(); runDraw(m, level); };
   $('#pressBtn').onclick = go_;
   $('#backHome').onclick = () => { stopShake(); home(); };
-  listenShake(go_);
+  listenShake(go_, (k) => {
+    const p = $('.phone'); if (!p) return;
+    p.style.transform = `rotate(${(Math.random() * 2 - 1) * 24 * k}deg) scale(${1 + k * 0.15})`;
+    clearTimeout(p._t); p._t = setTimeout(() => (p.style.transform = ''), 160);
+  });
 }
 
 async function runDraw(mood, level, forced = null) {
@@ -395,7 +433,7 @@ function pickOne() {
       e.stopPropagation();
       if (stageEl().dataset.picked) return;
       stageEl().dataset.picked = '1';
-      sfx('card_flip');
+      sfx('pick'); buzz(20);
       cards.forEach((x) => x.classList.add(x === b ? 'chosen' : 'gone'));
       await wait(800);
       delete stageEl().dataset.picked;
@@ -419,6 +457,7 @@ async function legendary(res) {
     <div class="cardbox" style="width:150px;margin-top:-30px"><div class="legend-glow"></div>${backHTML()}</div>
     <div id="lg"></div>`);
   petals(st);
+  sfx('legendary', 0.85); buzz([60, 80, 60, 80, 160]);
   await wait(1300);
   $('#lg').innerHTML = `<div class="big rainbow fadein">${esc(C.grades.legendary.reveal.congrats)}</div>`;
   await tap(900);
@@ -487,10 +526,15 @@ async function showResult(res, { replay = false, noFlip = false } = {}) {
     $('#flip').classList.add('open');
     sfx('card_flip');
     musicSync();
-    // 카드가 다 뒤집힐 즈음 등급별 등장 효과음 (전설은 음악이 대신)
-    if (!leg) setTimeout(() => sfx(shiny ? 'reveal_shiny' : 'reveal_normal'), 450);
+    // 카드가 다 뒤집힐 즈음 등급별 등장 효과음 (전설은 음악이 대신) + 진동 + 종이 조각
+    setTimeout(() => {
+      if (!leg) sfx(shiny ? 'reveal_shiny' : 'reveal_normal');
+      buzz(leg ? [40, 60, 40, 60, 120] : shiny ? [30, 50, 30] : 30);
+      confetti(leg ? 60 : shiny ? 40 : 18);
+    }, 450);
     await wait(800);
     $('#after').style.opacity = 1;
+    if (ms) setTimeout(() => sfx('milestone'), 900);
   }
 }
 
@@ -509,6 +553,7 @@ async function openLetter(l, fresh) {
     await tap(400, '눌러서 열기');
   }
   const kid = l.from === '풍선 아이';
+  sfx('letter');
   stage(`<div class="letter ${kid ? 'kid' : ''}"><span class="from">${esc(l.from)} · ${l.no}번째 편지</span>${esc(l.body)}${kid ? '\n\n   🎈\n   ╰──────' : ''}</div>`);
   if (!S.lettersOpened.includes(l.no)) { S.lettersOpened.push(l.no); save(); }
   await tap(800, '눌러서 닫기');
@@ -528,7 +573,7 @@ async function openUncle(u) {
 // ---------- 안전 카드 ----------
 function safety() {
   stopShake();
-  musicStop();
+  MUSIC.quiet = true; musicStop();
   const sc = C.special_cards.safety;
   L.commitSafety(S, today(), now()); save();
   const btns = sc.buttons.map((b, i) => {
@@ -552,8 +597,8 @@ function quietTent() {
   const st = stage(`<div class="tent"><div class="rain">${r}</div><div class="candle">🕯️</div>
     <p class="sub" style="position:absolute;left:0;right:0;bottom:calc(110px + var(--safe-b));opacity:.6">여기 있어도 돼.</p>
     <button class="btn ghost" id="leaveTent" style="position:absolute;left:24px;right:24px;width:auto;bottom:calc(30px + var(--safe-b))">천막에서 나가기</button></div>`);
-  rainOn();
-  $('#leaveTent').onclick = (e) => { e.stopPropagation(); rainOff(); stageOff(); };
+  MUSIC.quiet = true; musicStop(); rainOn();
+  $('#leaveTent').onclick = (e) => { e.stopPropagation(); rainOff(); stageOff(); MUSIC.quiet = false; musicSync(); };
 }
 
 // ---------- 디니 카드 첫 장면 ----------
@@ -606,6 +651,7 @@ function updatePolpe() {
   if (!on) $('#pbub').classList.remove('on');
 }
 function polpeTap() {
+  sfx('polpe'); buzz(20);
   const t = today(), G = C.special_cards.polpe.guard_lines;
   if (S.polpeGuard.day !== t) S.polpeGuard = { day: t, used: [] };
   let free = G.map((_, i) => i).filter((i) => !S.polpeGuard.used.includes(i));
@@ -647,6 +693,7 @@ function albumTap(id) {
     if (id === 'la_dini') { toast(['로로: 그건… 아직 안 익었어.', '로로: 어, 해바라기씨 먹을 시간이다.'][dodge++ % 2], 2400); return; }
     toast('아직 안 나온 카드예요'); return;
   }
+  sfx('page');
   const c = L.cardData(C, id), a = S.album[id];
   const leg = c.grade === 'legendary';
   const rq = C.album_screen.legendary_reward_check;
@@ -824,6 +871,7 @@ function renderLotto(line) {
     S.last.split = L.pickNotSame(LT.polpe_split.lines.length, S.last.split ?? -1);
     save();
     renderLotto(SL[i]);
+    for (let k = 0; k < 6; k++) setTimeout(() => sfx('lotto_ball', 0.5), 80 + k * 120);
   };
   const ok = $('#splitOk');
   if (ok) ok.onclick = () => {
@@ -856,7 +904,7 @@ function renderSettings() {
     <div class="row"><div>${esc(N.toggle.label)}<small>카드를 안 뽑은 날만, 하루 한 번</small></div><button class="tog ${st.notifications ? 'on' : ''}" id="tN"></button></div>
     <div class="row"><div>${esc(N.toggle.time_label)}</div><select id="tT">${times.map((x) => `<option ${x === st.notifyTime ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
     <div class="row"><div>${esc(C.draw_interaction.sound_settings.toggle.label)}<small>폰이 무음이면 소리가 안 나요</small></div><button class="tog ${st.sound ? 'on' : ''}" id="tS"></button></div>
-    <div class="row"><div>배경음악<small>전설 카드가 나온 날 하루 종일</small></div><button class="tog ${st.music !== false ? 'on' : ''}" id="tM"></button></div>
+    <div class="row"><div>배경음악<small>천막 음악, 로또 음악, 전설 카드 노래</small></div><button class="tog ${st.music !== false ? 'on' : ''}" id="tM"></button></div>
     ${perm === 'denied' ? '<div class="tip">폰 설정에서 이 앱의 알림이 꺼져 있어요.</div>' : ''}
     ${perm === 'unsupported' && !standalone ? '<div class="tip">아이폰은 <b>홈 화면에 추가</b>한 뒤에 알림을 켤 수 있어요.</div>' : ''}
     ${!standalone ? '<div class="tip">📲 <b>홈 화면에 추가</b>해 두면 앱처럼 열리고, 앨범·출석 기록도 안전하게 남아요.<br>아이폰: 사파리 아래 공유 버튼 → 홈 화면에 추가</div>' : ''}
@@ -1046,6 +1094,12 @@ async function boot() {
   $('#polpe').onclick = polpeTap;
   if (DEV.on) { window.__dev = { DEV, get S() { return S; }, set S(v) { S = v; }, go, save, L, C, MUSIC, SFX };
     $('#dev').style.display = 'grid'; $('#dev').onclick = () => !busy && devPanel(); checkPlaceholders(); }
+  // 버튼을 누르면 '톡' (카드 고르기·무대는 따로 소리가 있어서 뺌)
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button, a.btn');
+    if (!b || b.closest('#stage') || b.classList.contains('pc') || b.classList.contains('slot')) return;
+    audioInit(); sfx('tap', 0.45);
+  }, true);
   // 아이폰은 손으로 한 번 눌러야 소리를 낼 수 있다 → 첫 터치에 음악 맞추기
   document.addEventListener('pointerdown', () => { audioInit(); if (!busy) musicSync(); }, { once: true });
   document.addEventListener('visibilitychange', () => { if (!SFX.ctx) return; document.hidden ? SFX.ctx.suspend() : SFX.ctx.resume(); });
