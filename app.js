@@ -577,8 +577,10 @@ function safety() {
   const sc = C.special_cards.safety;
   L.commitSafety(S, today(), now()); save();
   const btns = sc.buttons.map((b, i) => {
-    if (b.tel && !L.isFilled(b.tel)) return '';
+    const num = b.tel || b.sms;
+    if (num != null && !L.isFilled(num)) return '';
     if (b.tel) return `<a class="btn cream" href="tel:${esc(b.tel)}" style="text-decoration:none;text-align:center">${esc(b.label)}</a>`;
+    if (b.sms) return `<a class="btn cream" href="sms:${esc(b.sms)}" style="text-decoration:none;text-align:center">${esc(b.label)}</a>`;
     return `<button class="btn navy" data-a="${b.action}">${esc(b.label)}</button>`;
   }).join('');
   $('#s-today').innerHTML = `
@@ -786,7 +788,7 @@ function renderRoro() {
       ${how('📒', '앨범과 편지', '카드 34장을 모아 보세요. 카드 7장을 받을 때마다 동네 사람에게서 편지가 와요.')}
       ${how('🏮', '출석', '연속으로 올수록 전설 카드가 조금씩 잘 나와요. 쉬어도 아무도 혼내지 않아요.')}
       ${how('🎱', '로로의 로또', '매주 번호 5세트를 골라 줘요. 재미로만!')}
-      ${how('🕯️', '많이 힘든 날', '카드 대신 사람 목소리를 들을 수 있게 도와줘요. 로로는 그 옆에 있을게요.')}
+      ${how('🕯️', '많이 힘든 날', '카드 대신, 디니를 가장 아끼는 사람에게 연락해 보라고 해요. 로로는 그 옆에 있을게요.')}
     </div>
     <p class="maker">이 천막을 누가 만들었냐고? …비밀이야.<br>힌트: 뽈페랑 많이 닮았대.</p>
     <button class="btn" id="roroGo">🃏 오늘 카드 뽑으러 가기</button>`;
