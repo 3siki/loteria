@@ -208,6 +208,16 @@ nav button.on{color:var(--cream)} nav button.on b{filter:none;transform:translat
 .safety .card .over b{font-family:'Jua';font-size:clamp(17px,5.2vw,21px);font-weight:400;line-height:1.35}
 .safety .card .over p{margin:10px 0 0;font-size:clamp(13.5px,4vw,15.5px)}
 .safety .btn{font-family:'Gowun Dodum';font-size:16px}
+#stage.rest-stage{padding:0;background:#1b1430}
+.rest{position:absolute;inset:0;overflow:hidden}
+.rest img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:restIn 1.2s ease both}
+@keyframes restIn{from{opacity:0;transform:scale(1.04)}}
+.rest-say{position:absolute;left:50%;top:calc(var(--safe-t) + 9%);transform:translateX(-50%);width:min(82%,330px);background:var(--paper);color:var(--ink);
+  border-radius:18px;padding:10px 16px 12px;text-align:center;box-shadow:0 5px 0 rgba(0,0,0,.25);font-family:'Jua';font-size:19px;line-height:1.35;animation:pop .45s .6s cubic-bezier(.3,1.6,.5,1) both}
+.rest-say b{display:block;font-weight:400;font-size:12.5px;color:var(--chili);letter-spacing:1px}
+.rest-say.pop{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+.rest-sub{position:absolute;left:0;right:0;bottom:calc(96px + var(--safe-b));margin:0;color:#fff;font-size:14px;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.rest .btn{position:absolute;left:24px;right:24px;width:auto;bottom:calc(24px + var(--safe-b));margin:0}
 .tent{position:absolute;inset:0;background:linear-gradient(#0c1028,#1b2046 70%,#2a2440);overflow:hidden}
 .rain i{position:absolute;top:-20px;width:1.5px;height:22px;background:linear-gradient(transparent,rgba(180,200,255,.55));animation:rain linear infinite}
 @keyframes rain{to{transform:translateY(110vh)}}

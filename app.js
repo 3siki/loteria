@@ -593,13 +593,19 @@ function safety() {
   $('#s-today').querySelector('[data-a=quiet_tent]')?.addEventListener('click', quietTent);
   $('#backHome').onclick = home;
 }
+// 쉬어 가는 집: 소파에서 TV 보는 뽈페, 옆에서 아령 드는 로로 (밖엔 비, 안은 따뜻)
+const REST_LINES = ['어서 와. 좀 쉬다 가.', '여기 앉아. 자리 비워 놨어.', '리모컨은 내 거야. …농담이야. 너 줄게.', '아무 말 안 해도 돼. 그냥 있어.', '따뜻한 거 마실래? 코코아 있어.'];
 function quietTent() {
-  let r = '';
-  for (let i = 0; i < 70; i++) r += `<i style="left:${Math.random() * 100}%;animation-duration:${(0.7 + Math.random() * 0.6).toFixed(2)}s;animation-delay:${(Math.random() * 1.5).toFixed(2)}s"></i>`;
-  const st = stage(`<div class="tent"><div class="rain">${r}</div><div class="candle">🕯️</div>
-    <p class="sub" style="position:absolute;left:0;right:0;bottom:calc(110px + var(--safe-b));opacity:.6">여기 있어도 돼.</p>
-    <button class="btn ghost" id="leaveTent" style="position:absolute;left:24px;right:24px;width:auto;bottom:calc(30px + var(--safe-b))">천막에서 나가기</button></div>`);
+  const line = REST_LINES[0];
+  stage(`<div class="rest">
+      <img src="img/rest.jpg" alt="" draggable="false">
+      <div class="rest-say"><b>뽈페</b><span id="restLine">${esc(line)}</span></div>
+      <p class="rest-sub">여기 있어도 돼. 천천히 쉬다 가.</p>
+      <button class="btn cream" id="leaveTent">다 쉬었어</button>
+    </div>`, 'rest-stage');
   MUSIC.quiet = true; musicStop(); rainOn();
+  let k = 0;
+  $('.rest img').onclick = (e) => { e.stopPropagation(); k = (k + 1) % REST_LINES.length; const s = $('#restLine'); s.textContent = REST_LINES[k]; s.parentElement.classList.remove('pop'); void s.offsetWidth; s.parentElement.classList.add('pop'); };
   $('#leaveTent').onclick = (e) => { e.stopPropagation(); rainOff(); stageOff(); MUSIC.quiet = false; musicSync(); };
 }
 
