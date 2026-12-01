@@ -181,7 +181,7 @@ function stopShake() { if (MOTION.fn) window.removeEventListener('devicemotion',
 // ---------- 무대 ----------
 const stageEl = () => $('#stage');
 function stage(html, cls = '') { const st = stageEl(); st.className = 'on ' + cls; st.innerHTML = html; return st; }
-function stageOff() { const st = stageEl(); st.className = ''; st.innerHTML = ''; }
+function stageOff() { const st = stageEl(); st.className = ''; st.innerHTML = ''; STAGE_BACK = null; }
 function tap(min = 350, label = '화면을 눌러 계속') {
   return new Promise((res) => {
     const st = stageEl(), t0 = Date.now();
@@ -253,7 +253,11 @@ function decorate() {
 
 // ---------- 탭 ----------
 let tab = 'home';
-function go(t) {
+// 뒤로가기용 기록: 이전 탭들, 화면 안의 이전 단계, 무대(편지·쉼터 등) 닫기
+let tabStack = [], subBack = null, STAGE_BACK = null;
+function go(t, { back = false } = {}) {
+  if (!back && t !== tab) { tabStack.push(tab); if (tabStack.length > 30) tabStack.shift(); }
+  subBack = null;
   tab = t;
   document.getElementById('app').classList.toggle('home-mode', t === 'home');
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
@@ -280,6 +284,7 @@ function renderToday() {
 
 function home() {
   musicSync();
+  subBack = null;
   $('#s-today').innerHTML = `
     <div class="roro-wrap">
       <div class="bubble">오늘 기분은 어때? 골라 주면 카드가 달라져.</div>
@@ -355,6 +360,7 @@ async function onMood(m) {
       <div class="twobtn" style="margin-top:12px">${q.options.map((o) => `<button class="btn cream" data-o="${o.id}">${esc(o.label)}</button>`).join('')}</div>
       <button class="btn ghost" id="backHome">다시 고를래</button>`;
     $('#backHome').onclick = home;
+    subBack = home;
     $('#s-today').querySelectorAll('[data-o]').forEach((b) => (b.onclick = () => (b.dataset.o === 'lot' ? safety() : readyShake('tired', 'little'))));
     return;
   }
@@ -373,7 +379,8 @@ function readyShake(m, level) {
     <p class="hint jua" style="font-size:18px;color:var(--cream)">폰을 흔들어 줘!</p>
     <button class="btn" id="pressBtn">흔들기 대신 누르기</button>
     <button class="btn ghost" id="backHome">기분 다시 고르기</button>`;
-  const go_ = () => { stopShake(); runDraw(m, level); };
+  subBack = () => { stopShake(); home(); };
+  const go_ = () => { stopShake(); subBack = null; runDraw(m, level); };
   $('#pressBtn').onclick = go_;
   $('#backHome').onclick = () => { stopShake(); home(); };
   listenShake(go_, (k) => {
@@ -551,6 +558,7 @@ function pendingLetter() {
 }
 
 async function openLetter(l, fresh) {
+  setTimeout(() => (STAGE_BACK = () => stageEl().click()), 0);
   if (fresh) {
     stage(`<div class="envelope">✉️</div><div class="big">${esc(l.from)}한테서 편지가 왔어</div><p class="sub">${l.no}번째 편지</p>`);
     await tap(400, '눌러서 열기');
@@ -565,6 +573,7 @@ async function openLetter(l, fresh) {
 }
 
 async function openUncle(u) {
+  setTimeout(() => (STAGE_BACK = () => stageEl().click()), 0);
   stage(`<img class="face" src="${roroImg('face3')}" alt=""><div class="big" style="font-size:20px">이건 내 카드가 아니야. 내가 안 썼어.</div>`);
   await tap(400);
   stage(`<div class="unclecard"><h3>${esc(u.title)}</h3>${esc(u.body)}</div>`);
@@ -577,6 +586,7 @@ async function openUncle(u) {
 function safety() {
   stopShake();
   MUSIC.quiet = true; musicStop();
+  subBack = () => { MUSIC.quiet = false; home(); };
   const sc = C.special_cards.safety;
   L.commitSafety(S, today(), now()); save();
   const btns = sc.buttons.map((b, i) => {
@@ -610,6 +620,7 @@ function quietTent() {
   let k = 0;
   $('.rest img').onclick = (e) => { e.stopPropagation(); k = (k + 1) % REST_LINES.length; const s = $('#restLine'); s.textContent = REST_LINES[k]; s.parentElement.classList.remove('pop'); void s.offsetWidth; s.parentElement.classList.add('pop'); };
   $('#leaveTent').onclick = (e) => { e.stopPropagation(); rainOff(); stageOff(); MUSIC.quiet = false; musicSync(); };
+  STAGE_BACK = () => $('#leaveTent')?.click();
 }
 
 // ---------- 디니 카드 첫 장면 ----------
@@ -918,7 +929,8 @@ function renderSettings() {
     <div class="row"><div>배경음악<small>천막 음악, 로또 음악, 전설 카드 노래</small></div><button class="tog ${st.music !== false ? 'on' : ''}" id="tM"></button></div>
     ${perm === 'denied' ? '<div class="tip">폰 설정에서 이 앱의 알림이 꺼져 있어요.</div>' : ''}
     ${perm === 'unsupported' && !standalone ? '<div class="tip">아이폰은 <b>홈 화면에 추가</b>한 뒤에 알림을 켤 수 있어요.</div>' : ''}
-    ${!standalone ? '<div class="tip">📲 <b>홈 화면에 추가</b>해 두면 앱처럼 열리고, 앨범·출석 기록도 안전하게 남아요.<br>아이폰: 사파리 아래 공유 버튼 → 홈 화면에 추가</div>' : ''}
+    ${!standalone ? '<button class="btn cream" id="instBtn" style="margin-top:16px">📲 앱으로 설치하기</button>' : ''}
+    <button class="btn ghost" id="quitBtn" style="color:var(--chili);border-color:#e3b3ae">🚪 앱 닫기</button>
     <p style="color:var(--muted);font-size:12px;margin-top:16px">기록은 이 폰에만 저장돼요.</p>`);
   $('#tN').onclick = async () => {
     st.notifications = !st.notifications;
@@ -928,6 +940,8 @@ function renderSettings() {
   $('#tT').onchange = (e) => { st.notifyTime = e.target.value; save(); setupNotify(); };
   $('#tS').onclick = () => { st.sound = !st.sound; save(); renderSettings(); };
   $('#tM').onclick = () => { st.music = st.music === false; save(); audioInit(); musicSync(); renderSettings(); };
+  $('#instBtn')?.addEventListener('click', installGuide);
+  $('#quitBtn').onclick = exitSheet;
 }
 
 // ---------- 알림 ----------
@@ -1092,6 +1106,61 @@ function checkPlaceholders() {
   if (bad.length) console.error('[금지어] 발견', bad);
 }
 
+// ---------- 앱으로 설치하기 안내 ----------
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+addEventListener('appinstalled', () => { installEvt = null; toast('앱으로 설치됐어요! 홈 화면에서 열어 보세요', 3000); });
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function installGuide() {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const kakao = /KAKAOTALK/i.test(ua), inapp = kakao || /Instagram|NAVER|FBAN|FBAV|Line\//i.test(ua);
+  const steps = (arr) => `<ol class="steps">${arr.map((s) => `<li>${s}</li>`).join('')}</ol>`;
+  let body;
+  if (isStandalone()) body = '<p class="ok">✅ 이미 앱으로 설치돼 있어요. 홈 화면의 로테리아 아이콘으로 열면 돼요.</p>';
+  else if (inapp) body = `<p>지금은 ${kakao ? '카카오톡' : '다른 앱'} 안에서 열려 있어서 바로 설치가 안 돼요. 먼저 ${ios ? '사파리' : '크롬'}로 열어 주세요.</p>` +
+    steps([`화면 오른쪽 아래(또는 위) <b>⋯</b> 버튼 누르기`, `<b>다른 브라우저로 열기</b> 누르기`, `${ios ? '사파리' : '크롬'}에서 열리면 이 안내를 다시 보기`]);
+  else if (ios) body = '<p>아이폰은 <b>사파리</b>에서 이렇게 설치해요.</p>' +
+    steps(['화면 아래 가운데 <b>공유 버튼</b>(네모에서 화살표가 위로 나온 모양) 누르기', '목록을 내려서 <b>홈 화면에 추가</b> 누르기', '오른쪽 위 <b>추가</b> 누르기', '홈 화면에 생긴 <b>로테리아</b> 아이콘으로 열기']) +
+    '<p class="small">홈 화면에서 열면 흔들기 권한·알림을 켤 수 있고, 앨범과 출석 기록도 안전하게 남아요.</p>';
+  else body = (installEvt ? '<button class="btn" id="doInstall">📲 지금 바로 설치하기</button><p class="small">버튼이 안 되면 아래 방법으로 해 주세요.</p>' : '') +
+    steps(['크롬 오른쪽 위 <b>⋮</b> 버튼 누르기', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b> 누르기', '<b>설치</b> 누르기', '홈 화면에 생긴 <b>로테리아</b> 아이콘으로 열기']);
+  sheet(`<h3>📲 앱으로 설치하기 <button class="x" data-close>×</button></h3>
+    <p>설치하면 진짜 앱처럼 홈 화면 아이콘으로 열리고, 인터넷이 없어도 열려요.</p>${body}`);
+  const b = $('#doInstall');
+  if (b) b.onclick = async () => { const e = installEvt; if (!e) return; e.prompt(); const r = await e.userChoice.catch(() => null); if (r?.outcome === 'accepted') { closeSheet(); } };
+}
+
+// ---------- 뒤로가기 ----------
+function handleBack() {
+  if ($('#sheet').classList.contains('on')) return closeSheet();
+  if (stageEl().classList.contains('on')) { if (STAGE_BACK) STAGE_BACK(); return; } // 카드 섞기·뽑기 중엔 무시
+  if (subBack) { const f = subBack; subBack = null; return f(); }
+  if (tab !== 'home') { let prev = tabStack.pop(); while (prev === tab) prev = tabStack.pop(); return go(prev || 'home', { back: true }); }
+  exitSheet();
+}
+
+// ---------- 나가기 ----------
+let exiting = false;
+function exitSheet() {
+  sheet(`<h3>천막에서 나갈까요? <button class="x" data-close>×</button></h3>
+    <div class="roro-wrap"><div class="bubble">벌써 가? …내일 또 와. 불 켜 놓을게.</div><img class="face" src="${roroImg('face4')}" alt=""></div>
+    <div class="twobtn"><button class="btn cream" id="stayBtn">더 있을래</button><button class="btn" id="exitBtn">나가기</button></div>`);
+  $('#stayBtn').onclick = closeSheet;
+  $('#exitBtn').onclick = exitApp;
+}
+function exitApp() {
+  closeSheet(); musicStop(); rainOff();
+  exiting = true;
+  stage(`<div class="envelope">🏮</div><div class="big">천막 불 끌게. 내일 또 와!</div><p class="sub" id="byeSub"> </p>
+    <button class="btn cream" id="backIn" style="max-width:280px;margin-top:20px">다시 천막으로</button>`);
+  $('#backIn').onclick = (e) => { e.stopPropagation(); location.reload(); };
+  try { window.close(); } catch {}
+  // 안드로이드 앱(홈 화면 설치)에서는 기록을 다 되돌리면 앱이 닫힌다
+  setTimeout(() => { try { history.go(-(history.length - 1)); } catch {} }, 300);
+  setTimeout(() => { const s = $('#byeSub'); if (s) s.textContent = isStandalone() ? '화면 아래에서 위로 쓸어 올리면 앱이 닫혀요.' : '이제 이 창을 닫아도 돼요.'; }, 900);
+}
+
 // ---------- 시작 화면 (천막 들어가기) ----------
 // 폰 브라우저는 한 번 눌러야 소리를 낼 수 있어서, 들어가는 버튼으로 음악을 시작한다
 const ENTER_LINES = ['오늘도 왔네! 천막 불 켜 놨어.', '어서 와, 디니. 카드 섞어 놓고 기다렸어.', '로로가 벨트 닦으면서 기다리는 중.', '오늘 천막은 디니 자리부터 비워 놨어.'];
@@ -1103,8 +1172,9 @@ function splash() {
     stage(`<div class="splash">
         <img src="img/home.jpg" alt="" draggable="false">
         <div class="sp-top"><h1 class="jua">디니를 위한<br>로테리아</h1><small>LOTERÍA PARA DINI</small></div>
-        <div class="sp-bottom"><p>${esc(sub)}</p><button class="btn" id="enterBtn">${label}</button><span>🔊 소리를 켜면 천막 음악이 나와요</span></div>
+        <div class="sp-bottom"><p>${esc(sub)}</p><button class="btn" id="enterBtn">${label}</button><span>🔊 소리를 켜면 천막 음악이 나와요</span>${isStandalone() ? '' : '<button class="sp-install" id="spInstall">📲 앱으로 설치하는 법</button>'}</div>
       </div>`, 'splash-stage');
+    $('#spInstall')?.addEventListener('click', (e) => { e.stopPropagation(); installGuide(); });
     $('#enterBtn').onclick = (e) => {
       e.stopPropagation();
       audioInit(); askMotion(); SFX.ctx?.resume?.();
@@ -1124,6 +1194,7 @@ async function boot() {
   try { navigator.storage?.persist?.(); } catch {}
   document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => { if (!busy) go(b.dataset.tab); }));
   $('#gearBtn').onclick = () => !busy && renderSettings();
+  $('#exitHdr').onclick = () => !busy && exitSheet();
   $('#sheet').onclick = (e) => { if (e.target.id === 'sheet') closeSheet(); };
   $('#polpe').onclick = polpeTap;
   if (DEV.on) { window.__dev = { DEV, get S() { return S; }, set S(v) { S = v; }, go, save, L, C, MUSIC, SFX };
@@ -1143,6 +1214,14 @@ async function boot() {
     if (today() !== shownDay) { shownDay = today(); go(tab); }
   });
   go('home');
+  tabStack = [];
+  // 폰의 뒤로가기 → 앱을 나가지 않고 이전 단계로
+  try { history.replaceState({ lot: 0 }, ''); history.pushState({ lot: 1 }, ''); } catch {}
+  addEventListener('popstate', () => {
+    if (exiting) return;
+    handleBack();
+    try { history.pushState({ lot: 1 }, ''); } catch {}
+  });
   splash().then(() => { if (L.dateCardFor(S, today())) go('today'); else musicSync(); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(setupNotify).catch(() => {});
 }

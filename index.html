@@ -332,6 +332,12 @@ nav button.on{color:var(--cream)} nav button.on b{filter:none;transform:translat
 @keyframes conf{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(var(--sx),105vh) rotate(720deg)}}
 .phone{transition:transform .12s}
 @media (prefers-reduced-motion: reduce){.bulbs i,.stars i,.confetti{animation:none;display:none}}
+.steps{margin:10px 0 4px;padding-left:22px;font-size:15px;line-height:1.6}
+.steps li{margin:6px 0}
+.sheet p{font-size:14.5px}
+.sheet p.small{font-size:12.5px;color:var(--muted)}
+.sheet p.ok{background:#e9f3ea;border-radius:12px;padding:10px 12px;color:#245a3d}
+.sp-install{display:block;margin:10px auto 0;color:var(--cream);font-size:13.5px;text-decoration:underline;text-underline-offset:3px;opacity:.9}
 /* 홈 */
 .hubs{display:grid;gap:12px;margin-top:4px}
 .hub{display:flex;align-items:center;gap:14px;background:var(--paper);border-radius:18px;padding:14px 16px;text-align:left;box-shadow:0 5px 0 #c9b88f;transition:transform .1s}
@@ -413,6 +419,7 @@ select{font:inherit;padding:8px 10px;border-radius:10px;border:1.5px solid #cdbb
     <h1 class="jua">디니를 위한 로테리아<small>LOTERÍA PARA DINI</small></h1>
     <button class="gear" id="dev" aria-label="테스트" style="display:none">🧪</button>
     <button class="gear" id="gearBtn" aria-label="설정">⚙️</button>
+    <button class="gear" id="exitHdr" aria-label="앱 닫기">🚪</button>
   </header>
   <div class="picado" id="picado"></div>
   <div class="lights" id="lights"></div>
