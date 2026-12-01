@@ -137,18 +137,16 @@ function musicStop() {
 }
 // 지금 화면에 맞는 음악: 로또 화면 > 오늘 전설 카드 > 천막(밤 9시~새벽 5시는 밤 천막)
 MUSIC.quiet = false; // 안전 카드·조용한 천막에서는 음악 없음
-// 홈(천막 입구) = 입장 테마 / 로또 = 로또 테마 / 오늘 카드 화면에서 전설 카드가 나왔으면 그 카드 노래 / 그 밖 = 천막(밤에는 밤 천막)
+// 음악은 하나로 통일(main). 하루 처음 카드를 뽑으러 갈 때만 뽑기 음악(draw),
+// 그 자리에서 전설 카드가 나오면 그 카드 노래. 오늘 카드 화면을 떠나면 다시 main.
+MUSIC.drawSession = false;
 function wantTrack() {
   if (MUSIC.quiet) return null;
-  if (tab === 'lotto') return 'lotto';
-  if (tab === 'home') return C.music?.tracks?.opening ? 'opening' : 'tent';
-  if (tab === 'today') {
-    const rec = L.drawnToday(S, today());
-    const leg = S.draws.filter((d) => d.day === today() && d.grade === 'legendary').pop();
-    if (leg && rec) return leg.cardId;
+  if (tab === 'today' && MUSIC.drawSession) {
+    const leg = S.draws.filter((d) => d.day === today() && d.grade === 'legendary' && !d.isSafety).pop();
+    return leg ? leg.cardId : 'draw';
   }
-  const h = L.kstClock(now()).h;
-  return h >= 21 || h < 5 ? 'tent_night' : 'tent';
+  return 'main';
 }
 function musicSync() {
   const id = wantTrack();
@@ -263,6 +261,7 @@ function go(t) {
   $('#main').scrollTop = 0;
   stopShake();
   MUSIC.quiet = false;
+  MUSIC.drawSession = t === 'today' && !L.drawnToday(S, today());
   ({ home: renderHub, today: renderToday, album: renderAlbum, stats: renderStats, lotto: renderLotto, roro: renderRoro })[t]();
   if (SFX.ctx && !busy) musicSync();
 }
