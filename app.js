@@ -1089,6 +1089,29 @@ function checkPlaceholders() {
   if (bad.length) console.error('[금지어] 발견', bad);
 }
 
+// ---------- 시작 화면 (천막 들어가기) ----------
+// 폰 브라우저는 한 번 눌러야 소리를 낼 수 있어서, 들어가는 버튼으로 음악을 시작한다
+const ENTER_LINES = ['오늘도 왔네! 천막 불 켜 놨어.', '어서 와, 디니. 카드 섞어 놓고 기다렸어.', '로로가 벨트 닦으면서 기다리는 중.', '오늘 천막은 디니 자리부터 비워 놨어.'];
+function splash() {
+  return new Promise((done) => {
+    const first = !S.seenSplash, md = L.monthDay(today());
+    const label = md === '03-15' ? '🎂 생일 천막 들어가기' : md === '12-24' || md === '12-25' ? '🎄 크리스마스 천막 들어가기' : '🏮 천막 들어가기';
+    const sub = first ? '처음 왔구나! 로로가 천막 불 켜 놓고 기다렸어.' : L.pick(ENTER_LINES);
+    stage(`<div class="splash">
+        <img src="img/home.jpg" alt="" draggable="false">
+        <div class="sp-top"><h1 class="jua">디니를 위한<br>로테리아</h1><small>LOTERÍA PARA DINI</small></div>
+        <div class="sp-bottom"><p>${esc(sub)}</p><button class="btn" id="enterBtn">${label}</button><span>🔊 소리를 켜면 천막 음악이 나와요</span></div>
+      </div>`, 'splash-stage');
+    $('#enterBtn').onclick = (e) => {
+      e.stopPropagation();
+      audioInit(); askMotion(); SFX.ctx?.resume?.();
+      S.seenSplash = true; save();
+      const sp = $('.splash'); sp.classList.add('out');
+      setTimeout(() => { stageOff(); done(); }, 450);
+    };
+  });
+}
+
 // ---------- 시작 ----------
 async function boot() {
   decorate();
@@ -1116,7 +1139,8 @@ async function boot() {
     if (document.hidden || busy || stageEl().classList.contains('on')) return;
     if (today() !== shownDay) { shownDay = today(); go(tab); }
   });
-  go(L.dateCardFor(S, today()) ? 'today' : 'home');
+  go('home');
+  splash().then(() => { if (L.dateCardFor(S, today())) go('today'); else musicSync(); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(setupNotify).catch(() => {});
 }
 boot();
