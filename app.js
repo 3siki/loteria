@@ -124,7 +124,7 @@ async function musicPlay(id) {
     SFX.ctx.resume?.();
     const src = SFX.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
     const g = SFX.ctx.createGain(); g.gain.value = 0;
-    g.gain.linearRampToValueAtTime(C.music.volumes?.[id] ?? C.music.volume ?? 0.35, SFX.ctx.currentTime + 1.5);
+    g.gain.linearRampToValueAtTime(C.music.volumes?.[id] ?? C.music.volume ?? 0.35, SFX.ctx.currentTime + 0.4);
     src.connect(g).connect(SFX.ctx.destination); src.start();
     MUSIC.src = src; MUSIC.gain = g;
   } catch (e) { /* 음악 없이 */ }
