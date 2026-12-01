@@ -434,11 +434,13 @@ async function showResult(res, { replay = false, noFlip = false } = {}) {
   const letter = pendingLetter();
   const uncle = L.uncleCardFor(S, C, t);
 
-  let text = `${esc(res.fortune)}`;
-  if (res.menu) text += `<div class="menu">${esc(res.menu)}</div>`; else text += '<hr>';
-  if (res.hangover) text += `<div class="hangover"><b>${esc(C.hangover.label)}</b>${esc(res.hangover)}</div>`;
-  text += `<div class="warm">— ${esc(res.warm || '')}</div>`;
-  if (c.id === 'navidad' && c.closing_line) text += `<hr><div class="warm jua" style="color:var(--chili)">${esc(c.closing_line)}</div>`;
+  // 세 칸: 오늘의 조언 / 오늘의 추천 메뉴 / 로로가 디니에게
+  const sec = (title, body, cls = '') => `<div class="sec ${cls}"><h5>${title}</h5>${body}</div>`;
+  let text = sec(c.id === 'la_dini' ? '🌈 이 카드의 주인' : '🔮 오늘의 조언', `<p>${esc(res.fortune)}</p>`);
+  if (res.menu || res.hangover)
+    text += sec('🍽️ 오늘의 추천 메뉴', `${res.menu ? `<div class="menu">${esc(res.menu)}</div>` : ''}${res.hangover ? `<div class="hangover"><b>${esc(C.hangover.label)}</b>${esc(res.hangover)}</div>` : ''}`);
+  if (res.warm) text += sec(c.id === 'polpe' ? '😇 뽈페가 디니에게' : '🦜 로로가 디니에게', `<p>${esc(res.warm)}</p>`, 'warm');
+  if (c.id === 'navidad' && c.closing_line) text += `<div class="warm jua" style="color:var(--chili);text-align:center;margin-top:10px">${esc(c.closing_line)}</div>`;
 
   let dinner = '';
   if (shiny) {
