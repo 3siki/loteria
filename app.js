@@ -8,10 +8,12 @@ const KEY = 'dini_loteria_v1';
 
 // ---------- 개발 모드 (?dev=1) ----------
 const params = new URLSearchParams(location.search);
-if (params.has('dev')) sessionStorage.setItem('dev', params.get('dev') === '0' ? '' : '1');
+// 마스터 모드(대표 테스트용): 제목을 5번 연속 누르면 켜고 끔. 폰에 저장돼서 앱으로 설치해도 유지됨. ?dev=1 / ?dev=0 도 됨
+const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { return null; } };
+if (params.has('dev')) { ls('master', params.get('dev') === '0' ? null : '1'); sessionStorage.setItem('dev', params.get('dev') === '0' ? '' : '1'); }
 // ★ 테스트 모드: 디니에게 건네기 전에 false 로 바꾸기 (?dev=1 로는 언제든 켤 수 있음)
 const TEST_MODE = false;
-const DEV = { on: TEST_MODE ? sessionStorage.getItem('dev') !== '' : !!sessionStorage.getItem('dev'), offset: +(sessionStorage.getItem('dev_offset') || 0), force: null };
+const DEV = { on: ls('master') === '1' || (TEST_MODE ? sessionStorage.getItem('dev') !== '' : !!sessionStorage.getItem('dev')), offset: +(sessionStorage.getItem('dev_offset') || 0), force: null };
 const now = () => Date.now() + DEV.offset;
 const today = () => L.appDay(now());
 
@@ -997,7 +999,7 @@ function devPanel() {
   const d = new Date(now() + 9 * 3600000).toISOString().slice(0, 16);
   const B = (id, label, cls = 'cream') => `<button class="btn ${cls}" id="${id}" style="margin:6px 0;padding:11px;font-size:15px">${label}</button>`;
   const H = (t) => `<p style="font-family:Jua;margin:16px 0 4px;color:var(--chili)">${t}</p>`;
-  sheet(`<h3>🧪 테스트 <button class="x" data-close>×</button></h3>
+  sheet(`<h3>🧪 마스터 모드 <button class="x" data-close>×</button></h3>
     <p style="font-size:12.5px;color:var(--muted);margin:0">지금 시각(앱 기준) ${today()} · 기록 ${S.draws.length}건 · 카드 ${S.draws.filter((x) => !x.isSafety).length}장</p>
     ${H('카드 바로 뽑아 보기')}
     <div class="twobtn">${B('tN', '보통')}${B('tS', '반짝 ✨')}</div>
@@ -1020,7 +1022,8 @@ function devPanel() {
     <div class="twobtn">${B('tSim', '지난 30일 기록 만들기')}${B('tAll', '앨범 전부 채우기')}</div>
     ${B('tLotto', '이번 주 로또 다시 받기')}
     ${B('tReset', '기록 전부 지우기', 'ghost" style="color:var(--chili);border-color:var(--chili);margin:6px 0')}
-    <p style="font-size:12px;color:var(--muted)">디니에게 건네기 전: app.js 맨 위 TEST_MODE 를 false 로.</p>`);
+    ${B('tMasterOff', '마스터 모드 끄기', 'ghost" style="margin:6px 0')}
+    <p style="font-size:12px;color:var(--muted)">제목 '디니를 위한 로테리아'를 5번 연속 누르면 켜고 꺼요.</p>`);
   const on = (id, f) => { const el = $('#' + id); if (el) el.onclick = f; };
   on('tN', () => testDraw(L.pick(C.cards.filter((c) => c.grade === 'normal')).id, 'happy'));
   on('tS', () => testDraw(L.pick(C.cards.filter((c) => c.grade === 'shiny')).id, 'happy'));
@@ -1090,6 +1093,7 @@ function devPanel() {
     save(); closeSheet(); go('album'); toast('앨범을 다 채웠어요 (기록·달력은 그대로)');
   });
   on('tLotto', () => { S.lotto = { round: null, sets: [] }; save(); closeSheet(); go('lotto'); });
+  on('tMasterOff', () => { ls('master', null); sessionStorage.setItem('dev', ''); location.href = location.pathname; });
   on('tReset', () => { if (confirm('기록을 전부 지울까요?')) { localStorage.removeItem(KEY); S = load(); save(); closeSheet(); go('today'); } });
 }
 function checkPlaceholders() {
@@ -1156,9 +1160,19 @@ function exitApp() {
     <button class="btn cream" id="backIn" style="max-width:280px;margin-top:20px">다시 천막으로</button>`);
   $('#backIn').onclick = (e) => { e.stopPropagation(); location.reload(); };
   try { window.close(); } catch {}
-  // 안드로이드 앱(홈 화면 설치)에서는 기록을 다 되돌리면 앱이 닫힌다
-  setTimeout(() => { try { history.go(-(history.length - 1)); } catch {} }, 300);
-  setTimeout(() => { const s = $('#byeSub'); if (s) s.textContent = isStandalone() ? '화면 아래에서 위로 쓸어 올리면 앱이 닫혀요.' : '이제 이 창을 닫아도 돼요.'; }, 900);
+  // 안드로이드 앱(홈 화면 설치)에서는 기록을 다 되돌리면 앱이 닫힐 때가 있다
+  if (/Android/.test(navigator.userAgent) && isStandalone()) setTimeout(() => { try { history.go(-(history.length - 1)); } catch {} }, 300);
+  // 웹앱은 스스로 꺼질 수 없어서, 폰별로 나가는 방법을 정확히 알려 준다
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const how = ios
+    ? (isStandalone()
+      ? '이 화면 그대로 두고 <b>홈 화면으로 나가면</b> 돼요.<br>· 홈 버튼 없는 아이폰: 화면 맨 아래 <b>가로 막대</b>를 위로 쓸어 올리기<br>· 홈 버튼 있는 아이폰: <b>홈 버튼</b> 누르기<br><small>완전히 끄려면: 아래에서 위로 쓸어 올린 채 잠깐 멈추기 → 로테리아 화면을 위로 밀어 올리기</small>'
+      : '사파리 아래 <b>탭 버튼</b>(네모 두 개)을 누르고, 로테리아 탭의 <b>×</b>를 누르면 닫혀요.')
+    : (isStandalone()
+      ? '앱이 안 닫히면 폰의 <b>홈 버튼</b>(또는 아래에서 위로 쓸기)으로 나가면 돼요.<br><small>완전히 끄려면: 최근 앱 버튼 → 로테리아 화면을 위로 밀기</small>'
+      : '브라우저의 <b>탭 목록</b>에서 로테리아 탭을 닫으면 돼요.');
+  setTimeout(() => { const s = $('#byeSub'); if (s) s.innerHTML = how; }, 500);
+  sessionStorage.setItem('exited', '1');
 }
 
 // ---------- 시작 화면 (천막 들어가기) ----------
@@ -1194,6 +1208,16 @@ async function boot() {
   try { navigator.storage?.persist?.(); } catch {}
   document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => { if (!busy) go(b.dataset.tab); }));
   $('#gearBtn').onclick = () => !busy && renderSettings();
+  let titleTaps = 0, titleT = null;
+  document.querySelector('header h1').addEventListener('click', () => {
+    titleTaps++; clearTimeout(titleT); titleT = setTimeout(() => (titleTaps = 0), 1500);
+    if (titleTaps < 5) return;
+    titleTaps = 0;
+    const turnOn = ls('master') !== '1';
+    ls('master', turnOn ? '1' : null); sessionStorage.setItem('dev', turnOn ? '1' : '');
+    toast(turnOn ? '🧪 마스터 모드 켜짐' : '마스터 모드 꺼짐', 1500);
+    setTimeout(() => (location.href = location.pathname), 900);
+  });
   $('#exitHdr').onclick = () => !busy && exitSheet();
   $('#sheet').onclick = (e) => { if (e.target.id === 'sheet') closeSheet(); };
   $('#polpe').onclick = polpeTap;
@@ -1207,6 +1231,7 @@ async function boot() {
   }, true);
   // 아이폰은 손으로 한 번 눌러야 소리를 낼 수 있다 → 첫 터치에 음악 맞추기
   document.addEventListener('pointerdown', () => { audioInit(); if (!busy) musicSync(); }, { once: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && exiting) location.reload(); });
   document.addEventListener('visibilitychange', () => { if (!SFX.ctx) return; document.hidden ? SFX.ctx.suspend() : SFX.ctx.resume(); });
   let shownDay = today();
   document.addEventListener('visibilitychange', () => {
