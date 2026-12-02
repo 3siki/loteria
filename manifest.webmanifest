@@ -1,6 +1,6 @@
 {
   "name": "디니를 위한 로테리아",
-  "short_name": "디니를 위한 로테리아",
+  "short_name": "디니 로테리아",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
