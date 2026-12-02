@@ -1,9 +1,9 @@
 // 오프라인 캐시 + 하루 한 번 알림 (Android 크롬 홈 화면 앱: periodic sync)
-const VER = 'dini-v9'; // 앱 파일이나 그림을 바꾸면 숫자를 올린다 (옛 캐시는 새 버전이 켜질 때 지워짐)
+const VER = 'dini-v10'; // 앱 파일이나 그림을 바꾸면 숫자를 올린다 (옛 캐시는 새 버전이 켜질 때 지워짐)
 const SHELL = [
   './', 'index.html', 'app.js', 'logic.js', 'manifest.webmanifest',
   'data/content.json', 'data/letters.json',
-  'img/cards/card_back.jpg', 'img/cards/safety.jpg', 'img/cards/la_dini.jpg', 'img/cards/polsal_fetish_icon.jpg',
+  'img/cards/card_back.jpg', 'img/cards/safety.jpg', 'img/cards/polsal_fetish_icon.jpg',
   'img/roro/front.jpg', 'img/roro/face1.jpg', 'img/roro/face2.jpg', 'img/roro/face3.jpg', 'img/roro/face4.jpg', 'img/roro/face5.jpg',
   'img/roro/front.png', 'img/roro/face1.png', 'img/roro/face2.png', 'img/roro/face3.png', 'img/roro/face4.png', 'img/roro/face5.png',
   'img/icon192.png', 'img/icon512.png', 'img/icon512-maskable.png', 'img/apple-touch-icon.png',
