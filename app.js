@@ -260,7 +260,7 @@ function fitBands(root = document) {
 let fitT = null;
 new MutationObserver(() => { clearTimeout(fitT); fitT = setTimeout(() => fitBands(), 30); })
   .observe(document.documentElement, { childList: true, subtree: true });
-addEventListener('resize', () => fitBands());
+addEventListener('resize', () => { fitBands(); layoutHomeScene(); });
 document.fonts?.ready.then(() => fitBands());
 
 // 등급 표시 띠
@@ -359,8 +359,8 @@ function renderHub() {
     `<button class="hs ${cls}" data-go="${tabId}" style="left:${box[0]}%;top:${box[1]}%;width:${box[2]}%;height:${box[3]}%" aria-label="${title}">
       <span class="chip"><b>${title}</b><small>${sub}</small></span></button>`;
   $('#s-home').innerHTML = `
-    <div class="home-bg"></div>
     <div class="scene-home">
+      <div class="scene-fit">
       <img src="img/home.jpg" alt="" draggable="false">
       <div class="bulbs">${[[3,15.2],[13,13.4],[22.5,12.2],[33,11.4],[44,10.9],[56,10.9],[67,11.4],[77.5,12.2],[87,13.4],[97,15.2]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${(i * 0.37) % 2.2}s"></i>`).join('')}</div>
       <div class="stars">${[[46,4.6],[60,8.2],[33,8.6],[70,16.5],[18,17.5]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${i * 0.6}s"></i>`).join('')}</div>
@@ -368,12 +368,40 @@ function renderHub() {
       ${spot('lotto', 'cage', [1, 29, 28, 14], '🎱 로또 번호', `${W.round}회 · ${sets}/5`)}
       ${spot('stats', 'board', [2.5, 69, 40, 23], '📊 통계', `연속 ${current}일 · ${total}장`)}
       ${spot('album', 'chest', [49, 69, 46, 22], '📒 앨범', `${got} / ${ids.length}장`)}
-      <button class="hs roro-spot" id="roroSpot" style="left:59%;top:26%;width:40%;height:20%" aria-label="로로"></button>
+      <button class="hs roro-spot" id="roroSpot" style="left:59%;top:26%;width:40%;height:20%" aria-label="로로 알아보기"><span class="chip"><b>로로 알아보기</b></span></button>
       <div class="home-bubble" id="homeBubble">${esc(hubText)}</div>
+      </div>
     </div>`;
+  layoutHomeScene();
   $('#roroSpot').onclick = () => go('roro');
   $('#homeBubble').onclick = () => go('roro');
   $('#s-home').querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => { if (b.dataset.go === 'today') { audioInit(); askMotion(); } go(b.dataset.go); }));
+}
+
+// 그림은 화면을 덮도록 키우고, 카드·로로·이름표가 머리띠와 하단 메뉴 사이에 남게 맞춘다
+function layoutHomeScene() {
+  const scene = $('.scene-home'), fit = $('.scene-fit');
+  if (!scene || !fit || !scene.clientWidth) return;
+  const W = scene.clientWidth, H = scene.clientHeight;
+  const RATIO = 1976 / 800;
+  let fw = W, fh = W * RATIO;
+  if (fh < H) { fh = H; fw = H / RATIO; }
+  const sceneBox = scene.getBoundingClientRect();
+  const headerB = $('header')?.getBoundingClientRect().bottom ?? sceneBox.top;
+  const navTop = $('nav')?.getBoundingClientRect().top ?? sceneBox.bottom;
+  const safeTop = Math.max(8, headerB - sceneBox.top + 8);
+  const safeBot = Math.min(H - 8, navTop - sceneBox.top - 8);
+  const fTop = 0.17, fBot = 0.69; // 운세 칩 위 ~ 통계·앨범 칩 아래 (그림 비율)
+  const minTop = safeTop - fTop * fh;
+  const maxTop = safeBot - fBot * fh;
+  let top = (H - fh) / 2;
+  if (minTop <= maxTop) top = Math.max(minTop, Math.min(maxTop, top));
+  else top = minTop;
+  fit.style.width = fw + 'px';
+  fit.style.height = fh + 'px';
+  fit.style.left = (W - fw) / 2 + 'px';
+  fit.style.top = top + 'px';
+  fit.style.transform = 'none';
 }
 
 async function onMood(m) {
@@ -989,7 +1017,7 @@ function renderSettings() {
   $('#tS').onclick = () => { st.sound = !st.sound; save(); renderSettings(); };
   $('#tM').onclick = () => { st.music = st.music !== true; save(); audioInit(); musicSync(); renderSettings(); };
   $('#instBtn')?.addEventListener('click', installGuide);
-  $('#quitBtn').onclick = exitSheet;
+  $('#quitBtn').onclick = leaveNow;
   $('#bkOut').onclick = exportBackup;
   $('#bkIn').onclick = () => $('#bkFile').click();
   $('#bkFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); };
@@ -1240,38 +1268,21 @@ function handleBack() {
   if (stageEl().classList.contains('on')) { if (STAGE_BACK) STAGE_BACK(); return; } // 카드 섞기·뽑기 중엔 무시
   if (subBack) { const f = subBack; subBack = null; return f(); }
   if (tab !== 'home') { let prev = tabStack.pop(); while (prev === tab) prev = tabStack.pop(); return go(prev || 'home', { back: true }); }
-  exitSheet();
+  leaveNow();
 }
 
 // ---------- 나가기 ----------
-let exiting = false;
-function exitSheet() {
-  sheet(`<h3>천막에서 나갈까요? <button class="x" data-close>×</button></h3>
-    <div class="roro-wrap"><div class="bubble">벌써 가? …내일 또 와. 불 켜 놓을게.</div><img class="face" src="${roroImg('face4')}" alt=""></div>
-    <div class="twobtn"><button class="btn cream" id="stayBtn">더 있을래</button><button class="btn" id="exitBtn">나가기</button></div>`);
-  $('#stayBtn').onclick = closeSheet;
-  $('#exitBtn').onclick = exitApp;
-}
-function exitApp() {
-  closeSheet(); musicStop(); rainOff();
-  exiting = true;
-  stage(`<div class="envelope">🏮</div><div class="big">천막 불 끌게. 내일 또 와!</div><p class="sub" id="byeSub"> </p>
-    <button class="btn cream" id="backIn" style="max-width:280px;margin-top:20px">다시 천막으로</button>`);
-  $('#backIn').onclick = (e) => { e.stopPropagation(); location.reload(); };
+// 확인·작별 없이 바로 닫는다. 일반 탭은 브라우저가 닫기를 막으면 화면을 그대로 둔다.
+// 설치한 안드로이드 앱은 가드를 다시 쌓지 않고 뒤로 넘겨, 시스템이 앱을 닫게 한다.
+let exiting = false, leaveSteps = 0;
+function leaveNow() {
+  closeSheet();
   try { window.close(); } catch {}
-  // (예전에는 안드로이드에서 history.go 로 기록을 전부 되감았는데, 앱이 멋대로 튕기거나 다른 사이트로 가 버릴 수 있어 뺐다.
-  //  웹앱은 스스로 못 꺼지니 아래 안내대로 폰의 홈/최근 앱 동작으로 나가게 한다)
-  // 웹앱은 스스로 꺼질 수 없어서, 폰별로 나가는 방법을 정확히 알려 준다
-  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  const how = ios
-    ? (isStandalone()
-      ? '이 화면 그대로 두고 <b>홈 화면으로 나가면</b> 돼요.<br>· 홈 버튼 없는 아이폰: 화면 맨 아래 <b>가로 막대</b>를 위로 쓸어 올리기<br>· 홈 버튼 있는 아이폰: <b>홈 버튼</b> 누르기<br><small>완전히 끄려면: 아래에서 위로 쓸어 올린 채 잠깐 멈추기 → 로테리아 화면을 위로 밀어 올리기</small>'
-      : '사파리 아래 <b>탭 버튼</b>(네모 두 개)을 누르고, 로테리아 탭의 <b>×</b>를 누르면 닫혀요.')
-    : (isStandalone()
-      ? '앱이 안 닫히면 폰의 <b>홈 버튼</b>(또는 아래에서 위로 쓸기)으로 나가면 돼요.<br><small>완전히 끄려면: 최근 앱 버튼 → 로테리아 화면을 위로 밀기</small>'
-      : '브라우저의 <b>탭 목록</b>에서 로테리아 탭을 닫으면 돼요.');
-  setTimeout(() => { const s = $('#byeSub'); if (s) s.innerHTML = how; }, 500);
-  sessionStorage.setItem('exited', '1');
+  const androidApp = isStandalone() && /Android/i.test(navigator.userAgent);
+  if (!androidApp || exiting) return;
+  exiting = true;
+  leaveSteps = 0;
+  try { history.back(); } catch {}
 }
 
 // ---------- 시작 화면 (천막 들어가기) ----------
@@ -1309,7 +1320,7 @@ async function boot() {
   try { navigator.storage?.persist?.(); } catch {}
   document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => { if (!busy) go(b.dataset.tab); }));
   $('#gearBtn').onclick = () => !busy && renderSettings();
-  $('#exitHdr').onclick = () => !busy && exitSheet();
+  $('#exitHdr').onclick = () => !busy && leaveNow();
   $('#sheet').onclick = (e) => { if (e.target.id === 'sheet') closeSheet(); };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sheet').classList.contains('on')) closeSheet(); });
   $('#polpe').onclick = polpeTap;
@@ -1323,18 +1334,24 @@ async function boot() {
   }, true);
   // 아이폰은 손으로 한 번 눌러야 소리를 낼 수 있다 → 첫 터치에 음악 맞추기
   document.addEventListener('pointerdown', () => { audioInit(); if (!busy) musicSync(); }, { once: true });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && exiting) location.reload(); });
   document.addEventListener('visibilitychange', () => { if (!SFX.ctx) return; document.hidden ? SFX.ctx.suspend() : SFX.ctx.resume(); });
   go('home');
   tabStack = [];
-  // 폰의 뒤로가기 → 앱이 닫히지 않고 이전 단계로 (창·카드 상세는 닫기, 홈에서는 나가기 화면)
+  // 폰의 뒤로가기 → 이전 단계로. 홈에서는 확인 없이 나가기 (안드로이드 앱은 가드를 넘긴다)
   try { history.replaceState({ lot: 0 }, ''); history.pushState({ lot: 1 }, ''); } catch {}
   // 브라우저는 손으로 누르기 전에 쌓은 기록은 뒤로가기에서 건너뛰므로, 첫 터치에 한 칸 더 쌓는다
   document.addEventListener('pointerdown', pushHist, { once: true });
   addEventListener('popstate', () => {
-    if (exiting) return;
+    if (exiting) {
+      // 우리가 쌓은 기록이면 한 칸 더 뒤로 가서 안드로이드가 앱을 닫게 한다
+      if (leaveSteps < 12 && history.state && history.state.lot != null) {
+        leaveSteps++;
+        try { history.back(); } catch {}
+      }
+      return;
+    }
     handleBack();
-    pushHist();
+    if (!exiting) pushHist();
   });
   // ---- 새벽 5시가 지나면(앱을 켜 둔 채여도) 새 하루 화면으로
   let shownDay = today(), swUpdated = false;
