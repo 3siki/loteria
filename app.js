@@ -1283,8 +1283,38 @@ function splash() {
   });
 }
 
+// ---------- 열 때 인사 (디니·로로·뽈페 중 하나, 직전과 겹치지 않음) ----------
+const LAUNCH_KEY = 'dini_loteria_launch';
+const LAUNCHES = [
+  { id: 'dini', src: 'img/cards/la_dini.jpg', alt: '디니' },
+  { id: 'roro', src: 'img/roro/front.png', alt: '로로' },
+  { id: 'polpe', src: 'img/cards/polsal_fetish_icon.jpg', alt: '뽈페' },
+];
+function launchSplash() {
+  let last = null;
+  try { last = localStorage.getItem(LAUNCH_KEY); } catch {}
+  const pool = LAUNCHES.filter((x) => x.id !== last);
+  const pick = pool[Math.floor(Math.random() * pool.length)] || LAUNCHES[0];
+  try { localStorage.setItem(LAUNCH_KEY, pick.id); } catch {}
+  const el = document.createElement('div');
+  el.id = 'launch';
+  el.innerHTML = `<img src="${pick.src}" alt="${esc(pick.alt)}" draggable="false"><p class="jua">디니를 위한 로테리아</p>`;
+  $('#app').appendChild(el);
+  let done = false;
+  const close = () => {
+    if (done) return;
+    done = true;
+    if (reduced()) { el.remove(); return; }
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 420);
+  };
+  el.addEventListener('pointerdown', () => close());
+  setTimeout(close, 1200);
+}
+
 // ---------- 시작 ----------
 async function boot() {
+  launchSplash();
   decorate();
   const [c, l] = await Promise.all([fetch('data/content.json').then((r) => r.json()), fetch('data/letters.json').then((r) => r.json())]);
   C = c; LETTERS = l.letters;
@@ -1327,7 +1357,7 @@ async function boot() {
   });
   // ---- 새벽 5시가 지나면(앱을 켜 둔 채여도) 새 하루 화면으로
   let shownDay = today(), swUpdated = false;
-  const idle = () => !busy && !stageEl().classList.contains('on') && !$('#sheet').classList.contains('on') && !exiting;
+  const idle = () => !busy && !stageEl().classList.contains('on') && !$('#sheet').classList.contains('on') && !exiting && !$('#launch');
   const dayCheck = () => {
     if (!idle()) return;
     if (swUpdated) { location.reload(); return; }
