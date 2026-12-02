@@ -422,6 +422,20 @@ select{font:inherit;min-height:44px;padding:8px 10px;border-radius:10px;border:1
 #toast{position:absolute;left:50%;bottom:calc(var(--nav-h) + var(--safe-b) + 14px);transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--cream);
   padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
 #toast.on{opacity:1}
+/* 브라우저 첫 방문 설치 카드. 카드 바깥은 그대로 눌린다 */
+#installCard{position:absolute;left:10px;right:10px;bottom:calc(var(--nav-h) + var(--safe-b) + 8px);z-index:30;
+  display:flex;align-items:center;gap:10px;background:var(--paper);color:var(--ink);border-radius:18px;
+  padding:8px 8px 8px 10px;box-shadow:0 5px 0 #c9b88f,0 12px 28px rgba(0,0,0,.35)}
+#installCard[hidden],#installCard [hidden]{display:none !important}
+#installCard img{width:46px;height:46px;border-radius:12px;flex:none;object-fit:cover}
+#installCard .ic-go{flex:1;min-height:46px;border-radius:14px;padding:8px 12px;color:#fff;
+  background:linear-gradient(135deg,#ffb35c,var(--orange));box-shadow:0 3px 0 #a8501a;font-size:17px}
+#installCard .ic-guide{flex:1;min-width:0;text-align:left}
+#installCard .ic-guide b{display:block;font-size:16px;font-weight:400}
+#installCard .ic-path{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:2px 0 0;font-size:13px;color:#5c4f36}
+#installCard .ic-path span{background:#fff6e4;border-radius:8px;padding:3px 7px}
+#installCard .ic-path span[aria-hidden]{background:none;padding:0;color:var(--orange);font-size:16px}
+#installCard .ic-later{flex:none;min-height:44px;padding:0 6px;color:var(--muted);font-size:13px}
 /* 키보드·보조기기로 옮겨 다닐 때 테두리 */
 :focus-visible{outline:3px solid #ffd98a;outline-offset:2px}
 .sheet :focus-visible{outline-color:#c8372d}
@@ -467,6 +481,15 @@ select{font:inherit;min-height:44px;padding:8px 10px;border-radius:10px;border:1
   <div id="stage"></div>
   <div class="sheet" id="sheet"><div class="in" id="sheetIn"></div></div>
   <div id="toast"></div>
+  <aside id="installCard" hidden>
+    <img src="img/icon192.png" alt="">
+    <button type="button" class="ic-go jua" id="installGo">앱으로 설치하기</button>
+    <div class="ic-guide" id="installGuide" hidden>
+      <b class="jua">앱으로 설치하기</b>
+      <p class="ic-path"><span>공유 버튼</span><span aria-hidden="true">→</span><span>홈 화면에 추가</span></p>
+    </div>
+    <button type="button" class="ic-later" id="installLater">나중에</button>
+  </aside>
 </div>
 <script type="module" src="app.js"></script>
 </body>

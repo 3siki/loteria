@@ -1211,9 +1211,38 @@ function checkPlaceholders() {
 
 // ---------- 앱으로 설치하기 안내 ----------
 let installEvt = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
-addEventListener('appinstalled', () => { installEvt = null; toast('앱으로 설치됐어요! 홈 화면에서 열어 보세요', 3000); });
+const INSTALL_LATER = 'dini_install_later';
+const installLaterOn = () => { try { return sessionStorage.getItem(INSTALL_LATER) === '1'; } catch { return false; } };
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function hideInstallCard() { const el = $('#installCard'); if (el) el.hidden = true; }
+function showInstallCard(mode) {
+  if (isStandalone() || installLaterOn()) return;
+  const el = $('#installCard'); if (!el) return;
+  const ios = mode === 'ios';
+  const go = $('#installGo'), guide = $('#installGuide');
+  if (go) go.hidden = ios;
+  if (guide) guide.hidden = !ios;
+  el.hidden = false;
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; showInstallCard('android'); });
+addEventListener('appinstalled', () => { installEvt = null; hideInstallCard(); toast('앱으로 설치됐어요! 홈 화면에서 열어 보세요', 3000); });
+function offerIosInstall() {
+  if (isStandalone() || installLaterOn() || installEvt) return;
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (!ios || !/Safari/i.test(ua) || /CriOS|FxiOS|EdgiOS|OPiOS|KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line\//i.test(ua)) return;
+  showInstallCard('ios');
+}
+$('#installGo')?.addEventListener('click', async () => {
+  const e = installEvt; if (!e) return;
+  installEvt = null;
+  try { await e.prompt(); await e.userChoice; } catch {}
+  hideInstallCard();
+});
+$('#installLater')?.addEventListener('click', () => {
+  try { sessionStorage.setItem(INSTALL_LATER, '1'); } catch {}
+  hideInstallCard();
+});
 function installGuide() {
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -1285,6 +1314,7 @@ function splash() {
 
 // ---------- 시작 ----------
 async function boot() {
+  offerIosInstall();
   decorate();
   const [c, l] = await Promise.all([fetch('data/content.json').then((r) => r.json()), fetch('data/letters.json').then((r) => r.json())]);
   C = c; LETTERS = l.letters;
