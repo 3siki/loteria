@@ -142,7 +142,7 @@ export function dueMilestone(S, today, milestones) {
 
 // ---------- 추첨 ----------
 const TIER_RATE = {
-  legendary: { base: 0.01, tired: 0.05, heavy_week: 0.10 },
+  legendary: { base: 0.02, tired: 0.07, heavy_week: 0.12 },
 };
 export function isHeavyWeek(S, today) {
   // 오늘 고른 😮‍💨 포함 (오늘 기록 전이라 1일 더함)
@@ -161,8 +161,8 @@ export function dateCardFor(S, today) {
   if (drawnToday(S, today)) return null;
   const md = monthDay(today);
   if (md === '03-15' && legendaryReady(S, 'birthday', today)) return 'birthday';
-  if (md === '12-24' && legendaryReady(S, 'navidad', today)) return 'navidad';
-  if (md === '12-25' && !S.navidadYears.includes(year(today)) && legendaryReady(S, 'navidad', today)) return 'navidad';
+  // 12-24와 12-25는 각각 그날 첫 뽑기에서 반드시. 24일에 받았어도 25일에 다시 나온다.
+  if (md === '12-24' || md === '12-25') return 'navidad';
   return null;
 }
 export function drawnToday(S, today) {
@@ -208,12 +208,52 @@ export function chooseCard(S, C, today, mood, rng = Math.random, force = null, e
     const lend = C.cards.filter((c) => c.grade === 'normal' && !c.moods.includes(mood) && (BORROW[mood] || []).some((m) => c.moods.includes(m)) && free(c));
     normal = normal.concat(lend);
   }
-  const shinyRate = C.draw_rules.shiny_rate[tier];
+  const rules = C.draw_rules || {};
+  const unseenW = Math.max(1, Number(rules.unseen_weight) || 1);
+  const borrowP = Number(rules.unseen_borrow) || 0;
+  const collected = collectedIds(S);
+  const fully = own.length > 0 && own.every((c) => collected.has(c.id));
+  const neighbors = BORROW[mood] || [];
+  const expand = (pool, grade) => {
+    if (!fully && !(borrowP > 0 && rng() < borrowP)) return pool;
+    const extra = [];
+    for (const c of C.cards) {
+      if (c.grade !== grade || !free(c) || collected.has(c.id) || c.moods.includes(mood)) continue;
+      if (fully || c.moods.some((m) => neighbors.includes(m))) extra.push(c);
+    }
+    return extra.length ? pool.concat(extra) : pool;
+  };
+  const shinyRate = rules.shiny_rate[tier];
   let card;
   const wantShiny = force === 'shiny' || (!force && rng() < shinyRate);
-  if (wantShiny && shiny.length) card = pick(shiny, rng);
-  else card = pick(normal, rng) || pick(shiny, rng) || leastRecent(S, C.cards.filter((c) => c.moods.includes(mood) && !exclude.has(c.id))) || leastRecent(S, C.cards.filter((c) => !exclude.has(c.id)));
+  // 반짝 확률은 그대로. 없는 카드 가중은 이미 고른 등급 안에서만.
+  if (wantShiny && shiny.length) card = weightedPick(expand(shiny, 'shiny'), collected, unseenW, rng);
+  else card = weightedPick(expand(normal, 'normal'), collected, unseenW, rng) || weightedPick(shiny, collected, unseenW, rng) || leastRecent(S, C.cards.filter((c) => c.moods.includes(mood) && !exclude.has(c.id))) || leastRecent(S, C.cards.filter((c) => !exclude.has(c.id)));
   return { cardId: card.id, grade: card.grade, mood, tier };
+}
+function collectedIds(S) {
+  const ids = new Set();
+  const album = S.album;
+  if (album && typeof album === 'object') {
+    for (const [id, a] of Object.entries(album)) if (a && a.count > 0) ids.add(id);
+  }
+  return ids;
+}
+function weightedPick(pool, collected, weight, rng) {
+  if (!pool || !pool.length) return undefined;
+  let total = 0;
+  const ws = new Array(pool.length);
+  for (let i = 0; i < pool.length; i++) {
+    const ww = collected.has(pool[i].id) ? 1 : weight;
+    ws[i] = ww;
+    total += ww;
+  }
+  let r = rng() * total;
+  for (let i = 0; i < pool.length; i++) {
+    r -= ws[i];
+    if (r < 0) return pool[i];
+  }
+  return pool[pool.length - 1];
 }
 function leastRecent(S, pool) {
   return [...pool].sort((a, b) => (S.cardLastDrawn[a.id] || '').localeCompare(S.cardLastDrawn[b.id] || ''))[0];
