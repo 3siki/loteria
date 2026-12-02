@@ -362,13 +362,13 @@ function renderHub() {
     <div class="home-bg"></div>
     <div class="scene-home">
       <img src="img/home.jpg" alt="" draggable="false">
-      <div class="bulbs">${[[3,15.2],[13,13.4],[22.5,12.2],[33,11.4],[44,10.9],[56,10.9],[67,11.4],[77.5,12.2],[87,13.4],[97,15.2]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${(i * 0.37) % 2.2}s"></i>`).join('')}</div>
-      <div class="stars">${[[46,4.6],[60,8.2],[33,8.6],[70,16.5],[18,17.5]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${i * 0.6}s"></i>`).join('')}</div>
-      ${spot('today', 'deck' + (rec || rested ? '' : ' glow'), [27, 19.5, 31, 26], '🃏 오늘의 운세 카드', rec ? `오늘: ${esc(recCard.name_ko)} ✓` : rested ? '오늘은 쉬는 날' : '눌러서 뽑기')}
-      ${spot('lotto', 'cage', [1, 29, 28, 14], '🎱 로또 번호', `${W.round}회 · ${sets}/5`)}
-      ${spot('stats', 'board', [2.5, 69, 40, 23], '📊 통계', `연속 ${current}일 · ${total}장`)}
-      ${spot('album', 'chest', [49, 69, 46, 22], '📒 앨범', `${got} / ${ids.length}장`)}
-      <button class="hs roro-spot" id="roroSpot" style="left:59%;top:26%;width:40%;height:20%" aria-label="로로 알아보기"><span class="chip"><b>로로 알아보기</b></span></button>
+      <div class="bulbs">${[[16.19,15.2],[23.38,13.4],[30.22,12.2],[37.77,11.4],[45.68,10.9],[54.32,10.9],[62.23,11.4],[69.78,12.2],[76.62,13.4],[83.81,15.2]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${(i * 0.37) % 2.2}s"></i>`).join('')}</div>
+      <div class="stars">${[[47.12,4.6],[57.19,8.2],[37.77,8.6],[64.39,16.5],[26.98,17.5]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${i * 0.6}s"></i>`).join('')}</div>
+      ${spot('today', 'deck' + (rec || rested ? '' : ' glow'), [33.45, 19.5, 22.3, 26], '🃏 오늘의 운세 카드', rec ? `오늘: ${esc(recCard.name_ko)} ✓` : rested ? '오늘은 쉬는 날' : '눌러서 뽑기')}
+      ${spot('lotto', 'cage', [14.75, 29, 20.14, 14], '🎱 로또 번호', `${W.round}회 · ${sets}/5`)}
+      ${spot('stats', 'board', [15.83, 69, 28.78, 23], '📊 통계', `연속 ${current}일 · ${total}장`)}
+      ${spot('album', 'chest', [49.28, 69, 33.09, 22], '📒 앨범', `${got} / ${ids.length}장`)}
+      <button class="hs roro-spot" id="roroSpot" style="left:56.47%;top:26%;width:28.78%;height:20%" aria-label="로로 알아보기"><span class="chip"><b>로로 알아보기</b></span></button>
       <div class="home-bubble" id="homeBubble">${esc(hubText)}</div>
     </div>`;
   $('#roroSpot').onclick = () => go('roro');
