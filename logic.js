@@ -79,7 +79,7 @@ export function newState(today) {
   return {
     v: 2,
     startDay: today,
-    settings: { notifications: true, notifyTime: '20:00', sound: true, music: false },
+    settings: { notifications: true, notifyTime: '20:00', sound: true, music: true, musicDefaultV2: true },
     draws: [],            // {day,mood,tiredLevel,cardId,grade,fortuneIdx,warmIdx,menuIdx,fortuneText,isSafety,at}
     cardLastDrawn: {},
     legendaryLast: {},
@@ -470,6 +470,10 @@ export function migrateState(raw, C, today) {
     for (const [k, v] of Object.entries(raw.lineHistory)) if (typeof k === 'string' && DAY_OK(v)) lineHistory[k] = v;
   }
   const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+  // 예전 기본값은 음악 꺼짐이었다. musicDefaultV2가 없으면 한 번만 켜 준다.
+  // 그 다음부터는 디니가 끈 값을 그대로 둔다. 값이 없으면 켜짐.
+  const musicDefaultV2 = st.musicDefaultV2 === true;
+  const music = musicDefaultV2 ? st.music !== false : true;
   const lotto = raw.lotto && typeof raw.lotto === 'object' && Array.isArray(raw.lotto.sets) ? raw.lotto : base.lotto;
   return {
     ...base,
@@ -483,7 +487,8 @@ export function migrateState(raw, C, today) {
       notifications: !!st.notifications,
       notifyTime: typeof st.notifyTime === 'string' ? st.notifyTime : base.settings.notifyTime,
       sound: st.sound !== false,
-      music: st.music === true,
+      music,
+      musicDefaultV2: true,
       ...(DAY_OK(st.lastBackup) ? { lastBackup: st.lastBackup } : {}),
     },
     draws,

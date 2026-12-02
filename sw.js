@@ -1,5 +1,5 @@
 // 오프라인 캐시 + 하루 한 번 알림 (Android 크롬 홈 화면 앱: periodic sync)
-const VER = 'dini-v14'; // 앱 파일이나 그림을 바꾸면 숫자를 올린다 (옛 캐시는 새 버전이 켜질 때 지워짐)
+const VER = 'dini-v15'; // 앱 파일이나 그림을 바꾸면 숫자를 올린다 (옛 캐시는 새 버전이 켜질 때 지워짐)
 const CARDS = [
   'img/cards/abuela.jpg', 'img/cards/almeja.jpg', 'img/cards/amigo.jpg', 'img/cards/bandolon.jpg',
   'img/cards/birthday.jpg', 'img/cards/borracho.jpg', 'img/cards/calamar.jpg', 'img/cards/camaron.jpg',

@@ -66,10 +66,11 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------- 소리 ----------
 const SFX = { ctx: null, buf: {}, rain: null };
 function audioInit() {
-  if (SFX.ctx) return;
+  if (SFX.ctx) { SFX.ctx.resume?.(); return; }
   try {
     if (navigator.audioSession) navigator.audioSession.type = 'ambient'; // iOS 무음 스위치 따르기
     SFX.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    SFX.ctx.resume?.();
     for (const n of ['shuffle', 'card_flip', 'reveal_normal', 'reveal_shiny', 'tap', 'pick', 'legendary', 'lotto_ball', 'letter', 'milestone', 'page', 'polpe', 'rain']) {
       fetch(`sfx/${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null))
         .then((b) => b && SFX.ctx.decodeAudioData(b)).then((d) => { if (d) SFX.buf[n] = d; }).catch(() => {});
@@ -126,12 +127,13 @@ function rainOff() {
 
 // ---------- 배경음악 (전설 카드가 나온 날) ----------
 const MUSIC = { id: null, src: null, gain: null, bufs: {} };
-const musicOn = () => S.settings.music === true; // 기본은 꺼짐
+const musicOn = () => S.settings.music !== false; // 값이 없으면 켜짐. false일 때만 꺼짐
 async function musicPlay(id) {
   if (!musicOn() || !SFX.ctx) return musicStop();
   if (MUSIC.id === id) return;
   musicStop();
   MUSIC.id = id;
+  try { SFX.ctx.resume?.(); } catch {}
   const url = C.music?.tracks?.[id];
   if (!url) return;
   try {
@@ -970,7 +972,7 @@ function renderSettings() {
     <div class="row"><div>${esc(N.toggle.label)}<small>카드를 안 뽑은 날만, 하루 한 번</small></div><button class="tog ${perm === 'granted' && st.notifications ? 'on' : ''}" id="tN"></button></div>
     <div class="row"><div>${esc(N.toggle.time_label)}</div><select id="tT">${times.map((x) => `<option ${x === st.notifyTime ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
     <div class="row"><div>${esc(C.draw_interaction.sound_settings.toggle.label)}<small>폰이 무음이면 소리가 안 나요</small></div><button class="tog ${st.sound ? 'on' : ''}" id="tS"></button></div>
-    <div class="row"><div>배경음악<small>천막 음악, 로또 음악, 전설 카드 노래</small></div><button class="tog ${st.music === true ? 'on' : ''}" id="tM"></button></div>
+    <div class="row"><div>배경음악<small>천막 음악, 로또 음악, 전설 카드 노래</small></div><button class="tog ${st.music !== false ? 'on' : ''}" id="tM"></button></div>
     ${perm === 'denied' || perm === 'unsupported' ? `<div class="tip">${/iPhone|iPad|iPod/.test(navigator.userAgent) ? '아이폰은 <b>홈 화면에 추가</b>한 뒤에 알림을 켤 수 있어요.' : '폰 설정에서 이 앱의 알림을 확인해 주세요.'}</div>` : ''}
     ${!standalone ? '<button class="btn cream" id="instBtn" style="margin-top:16px">📲 앱으로 설치하기</button>' : ''}
     <div class="row" style="border-bottom:0;padding-bottom:4px"><div>기록 백업<small>${st.lastBackup ? `마지막으로 내보낸 날 ${esc(st.lastBackup)}` : '폰을 바꾸거나 앱을 지워도 기록을 지킬 수 있어요'}</small></div></div>
@@ -990,7 +992,7 @@ function renderSettings() {
   };
   $('#tT').onchange = (e) => { st.notifyTime = e.target.value; save(); setupNotify(); };
   $('#tS').onclick = () => { st.sound = !st.sound; save(); renderSettings(); };
-  $('#tM').onclick = () => { st.music = st.music !== true; save(); audioInit(); musicSync(); renderSettings(); };
+  $('#tM').onclick = () => { st.music = st.music === false; st.musicDefaultV2 = true; save(); audioInit(); musicSync(); renderSettings(); };
   $('#instBtn')?.addEventListener('click', installGuide);
   $('#quitBtn').onclick = leaveNow;
   $('#bkOut').onclick = exportBackup;
@@ -1319,12 +1321,12 @@ function splash() {
     stage(`<div class="splash">
         <img src="img/home.jpg" alt="" draggable="false">
         <div class="sp-top"><h1 class="jua">디니를 위한<br>로테리아</h1><small>LOTERÍA PARA DINI</small></div>
-        <div class="sp-bottom"><p>${esc(sub)}</p><button class="btn" id="enterBtn">${label}</button><span>🔊 효과음이 나와요 · 배경음악은 설정에서 켤 수 있어요</span>${isStandalone() ? '' : '<button class="sp-install" id="spInstall">📲 앱으로 설치하는 법</button>'}</div>
+        <div class="sp-bottom"><p>${esc(sub)}</p><button class="btn" id="enterBtn">${label}</button><span>🔊 효과음이 나와요 · 배경음악은 설정에서 끌 수 있어요</span>${isStandalone() ? '' : '<button class="sp-install" id="spInstall">📲 앱으로 설치하는 법</button>'}</div>
       </div>`, 'splash-stage');
     $('#spInstall')?.addEventListener('click', (e) => { e.stopPropagation(); installGuide(); });
     $('#enterBtn').onclick = (e) => {
       e.stopPropagation();
-      audioInit(); askMotion(); SFX.ctx?.resume?.();
+      audioInit(); askMotion(); SFX.ctx?.resume?.(); musicSync();
       S.seenSplash = true; S.splashDay = today(); save(); pushHist();
       const sp = $('.splash'); sp.classList.add('out');
       setTimeout(() => { stageOff(); done(); }, 450);
