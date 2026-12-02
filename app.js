@@ -41,7 +41,7 @@ function load() {
   let raw = null;
   try {
     raw = localStorage.getItem(KEY);
-    if (raw) return Object.assign(L.newState(today()), JSON.parse(raw));
+    if (raw) return L.migrateState(JSON.parse(raw), C, today());
   } catch (e) {
     console.warn('저장 읽기 실패', e);
     // 읽지 못한 기록은 덮어쓰지 않고 따로 보관해 둔다
@@ -301,7 +301,7 @@ function renderToday() {
   updatePolpe();
   document.getElementById('app').classList.toggle('party', L.monthDay(t) === '03-15');
   const rec = L.drawnToday(S, t);
-  if (rec) return showResult(L.rebuildResult(S, C, rec), { replay: true });
+  if (rec) { const res = L.rebuildResult(S, C, rec); if (res?.card) return showResult(res, { replay: true }); }
   if (L.restedToday(S, t)) return safety(true); // 많이 힘든 날: 오늘은 카드를 다시 뽑지 않고 쉬는 화면만
   if (L.dateCardFor(S, t)) return runDraw(null, null);
   home();
@@ -516,10 +516,11 @@ async function showResult(res, { replay = false, noFlip = false } = {}) {
 
   // 세 칸: 오늘의 조언 / 오늘의 추천 메뉴 / 로로가 디니에게
   const sec = (title, body, cls = '') => `<div class="sec ${cls}"><h5>${title}</h5>${body}</div>`;
-  let text = sec(c.id === 'la_dini' ? '🌈 이 카드의 주인' : '🔮 오늘의 조언', `<p>${esc(res.fortune)}</p>`);
-  if (res.menu || res.hangover)
-    text += sec('🍽️ 오늘의 추천 메뉴', `${res.menu ? `<div class="menu">${esc(res.menu)}</div>` : ''}${res.hangover ? `<div class="hangover"><b>${esc(C.hangover.label)}</b>${esc(res.hangover)}</div>` : ''}`);
-  if (res.warm) text += sec(c.id === 'polpe' ? '😇 뽈페가 디니에게' : '🦜 로로가 디니에게', `<p>${esc(res.warm)}</p>`, 'warm');
+  let text = '';
+  if (L.isFilled(res.fortune)) text += sec(c.id === 'la_dini' ? '🌈 이 카드의 주인' : '🔮 오늘의 조언', `<p>${esc(res.fortune)}</p>`);
+  if (L.isFilled(res.menu) || L.isFilled(res.hangover))
+    text += sec('🍽️ 오늘의 추천 메뉴', `${L.isFilled(res.menu) ? `<div class="menu">${esc(res.menu)}</div>` : ''}${L.isFilled(res.hangover) ? `<div class="hangover"><b>${esc(C.hangover.label)}</b>${esc(res.hangover)}</div>` : ''}`);
+  if (L.isFilled(res.warm)) text += sec(c.id === 'polpe' ? '😇 뽈페가 디니에게' : '🦜 로로가 디니에게', `<p>${esc(res.warm)}</p>`, 'warm');
   if (c.id === 'navidad' && c.closing_line) text += `<div class="warm jua" style="color:var(--chili);text-align:center;margin-top:10px">${esc(c.closing_line)}</div>`;
 
   let dinner = '';
@@ -577,6 +578,7 @@ async function showResult(res, { replay = false, noFlip = false } = {}) {
     $('#after').style.opacity = 1;
     if (ms) setTimeout(() => sfx('milestone'), 900);
   }
+  if (!replay) maybeAskNotify();
 }
 
 // 다시 열 이유: 내일 카드까지 / 다음 편지까지 / 앨범 모은 수 (이미 있는 기록만 쓴다)
@@ -627,17 +629,12 @@ function safety(again = false) {
   subBack = () => { MUSIC.quiet = false; go('home', { back: true }); };
   const sc = C.special_cards.safety;
   if (!again && !L.restedToday(S, today())) { L.commitSafety(S, today(), now()); save(); }
-  // 전화번호는 sc.phone 한 곳에만. 비어 있으면 전화·문자 버튼은 숨기고, 나가는 길은 그대로 있다
+  // 번호가 없으면 전화·문자 없이, 카톡 한 줄과 천막에 남는 버튼만 보여 준다
   const phone = L.isFilled(sc.phone) ? sc.phone.trim() : '';
-  const btns = sc.buttons.map((b) => {
-    const num = b.kind ? phone : (b.tel || b.sms);
-    if (b.kind || b.tel || b.sms) {
-      if (!L.isFilled(num)) return '';
-      const scheme = b.kind === 'sms' || b.sms ? 'sms' : 'tel';
-      return `<a class="btn cream" href="${scheme}:${esc(num)}" style="text-decoration:none;text-align:center">${esc(b.label)}</a>`;
-    }
-    return `<button class="btn navy" data-a="${b.action}">${esc(b.label)}</button>`;
-  }).join('');
+  const stay = sc.buttons.filter((b) => b.action).map((b) => `<button class="btn navy" data-a="${b.action}">${esc(b.label)}</button>`).join('');
+  const btns = phone
+    ? sc.buttons.filter((b) => b.kind).map((b) => `<a class="btn cream" href="${b.kind === 'sms' ? 'sms' : 'tel'}:${esc(phone)}" style="text-decoration:none;text-align:center">${esc(b.label)}</a>`).join('') + stay
+    : `<p class="kakao-line jua">뽈페에게 카톡하세요!</p>${stay}`;
   $('#s-today').innerHTML = `
     <div class="safety">
       <div class="cardbox"><div class="card"><img src="img/cards/safety.jpg" alt="">
@@ -737,7 +734,8 @@ function renderAlbum() {
     <div class="h2">앨범 <small>${got} / ${ids.length}</small></div>
     <div class="notice">${esc(C.album_screen.capture_notice)}</div>
     <div class="grid">${ids.map((id) => {
-      const c = L.cardData(C, id), a = S.album[id], leg = c.grade === 'legendary';
+      const c = L.cardData(C, id); if (!c) return '';
+      const a = S.album[id], leg = c.grade === 'legendary';
       const n = c.number || '';
       if (!a) {
         if (id === 'la_dini') return `<button class="slot locked leg" data-id="${id}"><div class="q">?</div></button>`;
@@ -755,6 +753,8 @@ function renderAlbum() {
 }
 let dodge = 0;
 function albumTap(id) {
+  const known = L.cardData(C, id);
+  if (!known) { toast('이 카드 기록은 건너뛰었어요'); return; }
   if (!S.album[id]) {
     if (id === 'la_dini') { toast(['로로: 그건… 아직 안 익었어.', '로로: 어, 해바라기씨 먹을 시간이다.'][dodge++ % 2], 2400); return; }
     toast('아직 안 나온 카드예요'); return;
@@ -773,7 +773,7 @@ function albumTap(id) {
     ${leg && rq.applies_to.includes(id) ? `<div class="reward"><div style="font-size:13.5px">${esc(C.album_screen.capture_notice)}</div>
       <b style="display:block;margin-top:6px">${esc(rq.question)}</b>
       <div class="twobtn"><button class="btn cream ${ans === true ? 'sel' : ''}" data-r="1">예</button><button class="btn cream ${ans === false ? 'sel' : ''}" data-r="0">아니오</button></div></div>` : ''}
-    <div class="flist">${[...a.fortunes].reverse().map((f) => `<div><small>${f.day}</small>${esc(f.text)}</div>`).join('')}</div>`);
+    <div class="flist">${[...(a.fortunes || [])].filter((f) => f && L.isFilled(f.text)).reverse().map((f) => `<div><small>${f.day}</small>${esc(f.text)}</div>`).join('')}</div>`);
   $('#sheetIn').querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => {
     S.rewardCheck[id] = b.dataset.r === '1'; save();
     $('#sheetIn').querySelectorAll('[data-r]').forEach((x) => x.classList.toggle('sel', x === b));
@@ -900,7 +900,7 @@ function renderStats() {
     </div>
     <div class="stat">
       <h4>제일 많이 뽑은 카드</h4>
-      ${top.length ? `<div class="top3">${top.map(([id, n], i) => { const c = L.cardData(C, id); return `<button data-id="${id}"><img src="${imgOf(id) || 'img/cards/card_back.jpg'}" alt=""><span>${['🥇', '🥈', '🥉'][i]} ${esc(c.name_ko)}</span><small>${n}번</small></button>`; }).join('')}</div>` : '<p class="hint" style="text-align:left">아직 카드가 없어요.</p>'}
+      ${top.some(([id]) => L.cardData(C, id)) ? `<div class="top3">${top.filter(([id]) => L.cardData(C, id)).map(([id, n], i) => { const c = L.cardData(C, id); return `<button data-id="${id}"><img src="${imgOf(id) || 'img/cards/card_back.jpg'}" alt=""><span>${['🥇', '🥈', '🥉'][i]} ${esc(c.name_ko)}</span><small>${n}번</small></button>`; }).join('')}</div>` : '<p class="hint" style="text-align:left">아직 카드가 없어요.</p>'}
     </div>
     <div class="stat small">
       <div>🍽️ 뽈페가 사 준 저녁 <b>${polpeDinners}번</b></div>
@@ -967,12 +967,11 @@ function renderSettings() {
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   sheet(`
     <h3>설정 <button class="x" data-close>×</button></h3>
-    <div class="row"><div>${esc(N.toggle.label)}<small>카드를 안 뽑은 날만, 하루 한 번</small></div><button class="tog ${st.notifications ? 'on' : ''}" id="tN"></button></div>
+    <div class="row"><div>${esc(N.toggle.label)}<small>카드를 안 뽑은 날만, 하루 한 번</small></div><button class="tog ${perm === 'granted' && st.notifications ? 'on' : ''}" id="tN"></button></div>
     <div class="row"><div>${esc(N.toggle.time_label)}</div><select id="tT">${times.map((x) => `<option ${x === st.notifyTime ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
     <div class="row"><div>${esc(C.draw_interaction.sound_settings.toggle.label)}<small>폰이 무음이면 소리가 안 나요</small></div><button class="tog ${st.sound ? 'on' : ''}" id="tS"></button></div>
     <div class="row"><div>배경음악<small>천막 음악, 로또 음악, 전설 카드 노래</small></div><button class="tog ${st.music === true ? 'on' : ''}" id="tM"></button></div>
-    ${perm === 'denied' ? '<div class="tip">폰 설정에서 이 앱의 알림이 꺼져 있어요.</div>' : ''}
-    ${perm === 'unsupported' && !standalone ? '<div class="tip">아이폰은 <b>홈 화면에 추가</b>한 뒤에 알림을 켤 수 있어요.</div>' : ''}
+    ${perm === 'denied' || perm === 'unsupported' ? `<div class="tip">${/iPhone|iPad|iPod/.test(navigator.userAgent) ? '아이폰은 <b>홈 화면에 추가</b>한 뒤에 알림을 켤 수 있어요.' : '폰 설정에서 이 앱의 알림을 확인해 주세요.'}</div>` : ''}
     ${!standalone ? '<button class="btn cream" id="instBtn" style="margin-top:16px">📲 앱으로 설치하기</button>' : ''}
     <div class="row" style="border-bottom:0;padding-bottom:4px"><div>기록 백업<small>${st.lastBackup ? `마지막으로 내보낸 날 ${esc(st.lastBackup)}` : '폰을 바꾸거나 앱을 지워도 기록을 지킬 수 있어요'}</small></div></div>
     <div class="twobtn"><button class="btn cream" id="bkOut">📤 기록 내보내기</button><button class="btn cream" id="bkIn">📥 기록 불러오기</button></div>
@@ -981,8 +980,12 @@ function renderSettings() {
     <p class="small-note">※ 아이폰에서는 알림이 오지 않을 수 있어요.</p>
     <p class="small-note">기록은 이 폰에만 저장돼요. 가끔 ‘기록 내보내기’로 파일을 만들어 두세요.</p>`);
   $('#tN').onclick = async () => {
-    st.notifications = !st.notifications;
-    if (st.notifications && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
+    const on = perm === 'granted' && st.notifications;
+    if (on) { st.notifications = false; save(); setupNotify(); renderSettings(); return; }
+    if (!('Notification' in window) || Notification.permission === 'denied') { st.notifications = false; save(); renderSettings(); return; }
+    let p = Notification.permission;
+    if (p === 'default') { try { p = await Notification.requestPermission(); } catch { p = 'denied'; } }
+    st.notifications = p === 'granted';
     save(); setupNotify(); renderSettings();
   };
   $('#tT').onchange = (e) => { st.notifyTime = e.target.value; save(); setupNotify(); };
@@ -1056,6 +1059,23 @@ async function mirrorForSW() {
   } catch {}
 }
 let notifyTimer = null;
+function maybeAskNotify() {
+  if (!S || S.notifAsked || !S.settings?.notifications) return;
+  if (!('Notification' in window) || Notification.permission !== 'default') return;
+  S.notifAsked = true;
+  save();
+  sheet(`<h3>하루 한 번 알림 <button class="x" data-close>×</button></h3>
+    <p>카드를 아직 안 뽑은 날, 저녁에 로로가 한 번만 알려 줄게요.</p>
+    <button class="btn" id="askNotif">알림 켜기</button>
+    <button class="btn ghost" data-close style="color:var(--ink);border-color:#cdbb94">나중에</button>`);
+  $('#askNotif').onclick = async () => {
+    let p = 'denied';
+    try { p = await Notification.requestPermission(); } catch {}
+    S.settings.notifications = p === 'granted';
+    save(); setupNotify(); closeSheet();
+    if (p === 'granted') toast('알림을 켰어요', 2000);
+  };
+}
 async function setupNotify() {
   clearTimeout(notifyTimer);
   if (!S.settings.notifications || !('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1249,14 +1269,14 @@ function installGuide() {
   const kakao = /KAKAOTALK/i.test(ua), inapp = kakao || /Instagram|NAVER|FBAN|FBAV|Line\//i.test(ua);
   const steps = (arr) => `<ol class="steps">${arr.map((s) => `<li>${s}</li>`).join('')}</ol>`;
   let body;
-  if (isStandalone()) body = '<p class="ok">✅ 이미 앱으로 설치돼 있어요. 홈 화면의 로테리아 아이콘으로 열면 돼요.</p>';
-  else if (inapp) body = `<p>지금은 ${kakao ? '카카오톡' : '다른 앱'} 안에서 열려 있어서 바로 설치가 안 돼요. 먼저 ${ios ? '사파리' : '크롬'}로 열어 주세요.</p>` +
+  if (isStandalone()) body = '<p class="ok">✅ 이미 앱으로 설치돼 있어요. 홈 화면의 디니 로테리아 아이콘으로 열면 돼요.</p>';
+  else if (inapp) body = `<p>지금은 ${kakao ? '카카오톡' : '다른 앱'} 안에서 열려 있어서 바로 설치가 안 돼요. 먼저 ${ios ? '사파리로' : '크롬으로'} 열어 주세요.</p>` +
     steps([`화면 오른쪽 아래(또는 위) <b>⋯</b> 버튼 누르기`, `<b>다른 브라우저로 열기</b> 누르기`, `${ios ? '사파리' : '크롬'}에서 열리면 이 안내를 다시 보기`]);
   else if (ios) body = '<p>아이폰은 <b>사파리</b>에서 이렇게 설치해요.</p>' +
-    steps(['화면 아래 가운데 <b>공유 버튼</b>(네모에서 화살표가 위로 나온 모양) 누르기', '목록을 내려서 <b>홈 화면에 추가</b> 누르기', '오른쪽 위 <b>추가</b> 누르기', '홈 화면에 생긴 <b>로테리아</b> 아이콘으로 열기']) +
+    steps(['화면 아래 가운데 <b>공유 버튼</b>(네모에서 화살표가 위로 나온 모양) 누르기', '목록을 내려서 <b>홈 화면에 추가</b> 누르기', '오른쪽 위 <b>추가</b> 누르기', '홈 화면에 생긴 <b>디니 로테리아</b> 아이콘으로 열기']) +
     '<p class="small">홈 화면에서 열면 흔들기 권한·알림을 켤 수 있고, 앨범과 출석 기록도 안전하게 남아요.</p>';
   else body = (installEvt ? '<button class="btn" id="doInstall">📲 지금 바로 설치하기</button><p class="small">버튼이 안 되면 아래 방법으로 해 주세요.</p>' : '') +
-    steps(['크롬 오른쪽 위 <b>⋮</b> 버튼 누르기', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b> 누르기', '<b>설치</b> 누르기', '홈 화면에 생긴 <b>로테리아</b> 아이콘으로 열기']);
+    steps(['크롬 오른쪽 위 <b>⋮</b> 버튼 누르기', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b> 누르기', '<b>설치</b> 누르기', '홈 화면에 생긴 <b>디니 로테리아</b> 아이콘으로 열기']);
   sheet(`<h3>📲 앱으로 설치하기 <button class="x" data-close>×</button></h3>
     <p>설치하면 진짜 앱처럼 홈 화면 아이콘으로 열리고, 인터넷이 없어도 열려요.</p>${body}`);
   const b = $('#doInstall');
@@ -1377,6 +1397,8 @@ async function boot() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl) { swUpdated = true; dayCheck(); } });
     navigator.serviceWorker.register('sw.js').then((reg) => {
       setupNotify();
+      const kick = () => reg.active?.postMessage({ type: 'cache-cards' });
+      navigator.serviceWorker.ready.then(kick).catch(() => {});
       document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     }).catch(() => {});
   }

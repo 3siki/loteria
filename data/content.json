@@ -6,10 +6,10 @@
     "day_boundary": "한국 시간 새벽 5시",
     "no_repeat": {
       "same_card_days": {
-        "normal": 3,
+        "normal": 7,
         "shiny": 7
       },
-      "same_card_applies_to": "보통 22장은 뽑힌 뒤 3일, 반짝 8장은 7일 동안 다시 안 나오고, 그 뒤엔 다시 나올 수 있다. 전설 4장은 이 규칙 대신 grades.legendary.cooldown_days(30일)",
+      "same_card_applies_to": "보통·반짝 카드는 모두 뽑힌 뒤 7일 동안 다시 안 나오고, 그 뒤엔 다시 나올 수 있다. 전설 4장은 이 규칙 대신 grades.legendary.cooldown_days(30일)",
       "same_fortune_days": 60,
       "same_warm_line_days": 60,
       "same_menu_days": 14,
@@ -50,7 +50,7 @@
         "tired": 0.9,
         "heavy_week": 0.85
       },
-      "cooldown_days": 3
+      "cooldown_days": 7
     },
     "shiny": {
       "label": "반짝",
@@ -94,7 +94,7 @@
         },
         "note": "모든 전설 카드에 나온다. 특히 디니 카드(비밀 카드)에서 꼭 보여 준다"
       },
-      "cooldown_days": 30,
+      "cooldown_days": 70,
       "cooldown_note": "모든 전설 카드(뽈페, 디니, 생일, 크리스마스)는 한 번 나온 뒤 30일 동안 그 카드는 다시 안 나온다(확률 조건이 맞아도). 생일·크리스마스는 원래 1년에 한 번이라 실제 영향은 거의 없다"
     }
   },
@@ -105,7 +105,7 @@
       "흔들면 뽈페(전설) 확률을 먼저 굴린다. 걸리면 그날은 뽈페, 디니 카드는 안 나온다",
       "뽈페가 안 걸리면 디니 카드(전설) 확률을 굴린다. 걸리면 그날은 디니 카드",
       "둘 다 안 걸리면 고른 기분의 카드 묶음에서 반짝 확률을 굴린다: 평소 5%, 😮‍💨(조금) 고른 날 10%, 최근 7일 중 😮‍💨 3일 이상이면 15%. 걸리면 반짝 카드 중 하나, 아니면 보통 카드 중 하나",
-      "쉬는 중인 카드는 빼고 고른다: 보통 카드는 뽑힌 뒤 3일, 반짝 카드는 7일. 반짝 칸에 고를 카드가 없으면 보통 칸에서 고른다",
+      "쉬는 중인 카드는 빼고 고른다: 보통이든 반짝이든 뽑힌 뒤 7일. 반짝 칸에 고를 카드가 없으면 보통 칸에서 고른다",
       "반짝 카드가 나오면 매번 뽈페 저녁 문구(grades.shiny.polpe_dinner)를 보여 준다. 반짝 카드가 나온 날 뽈페 카드는 0%",
       "전설 카드는 한 번 나오면 30일 동안 그 카드는 다시 안 나온다(grades.legendary.cooldown_days)"
     ],
@@ -134,7 +134,7 @@
       "heavy_week": "😮‍💨 고른 날이면서 최근 7일 중 😮‍💨 3일 이상 (전설 heavy_week와 같은 조건)"
     },
     "card_cooldown_days": {
-      "normal": 3,
+      "normal": 7,
       "shiny": 7,
       "legendary": 30
     },
@@ -540,7 +540,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "chimaek.png",
       "fortunes_old": [
         "오늘은 짝이 잘 맞는 날이에요. 치킨이랑 맥주처럼요. 만나는 사람마다 죽이 척척 맞을 거예요.",
@@ -644,7 +644,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "taco_noche.png",
       "fortunes_old": [
         "계획에 없던 즐거운 일이 생기는 날이에요. 자정 넘어 먹는 타코처럼요.",
@@ -747,7 +747,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "camaron.png",
       "fortunes_old": [
         "오늘은 허리가 좀 굽어도 되는 날이에요. 새우는 원래 굽어 있어요. 아무도 새우한테 자세 지적 안 해요. 맛있으니까요.",
@@ -851,7 +851,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "soju.png",
       "fortunes_old": [
         "오늘은 솔직해지는 날이에요. 소주 세 잔째부터 다들 속 얘기를 꺼내요.",
@@ -954,7 +954,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "valiente.png",
       "fortunes_old": [
         "오늘은 무서운 걸 한 입 먹어 보는 날이에요. 다리가 떨려도 일단 한 입.",
@@ -1057,7 +1057,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "paraguas.png",
       "fortunes_old": [
         "맑은 날엔 아무도 우산 생각을 안 해요. 그런데 비가 오면 다들 제일 먼저 우산을 찾아요. 오늘은 조용히 있어도 되는 날이에요.",
@@ -1263,7 +1263,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "hamaca.png",
       "fortunes_old": [
         "해먹은 누워 있으라고 만든 거예요. 해먹 입장에서는 디니가 누워 있는 게 일이에요.",
@@ -1366,7 +1366,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "resaca.png",
       "fortunes_old": [
         "어제 일이 다 기억 안 나도 돼요. 숙취는 어제 즐거웠다는 증거예요.",
@@ -1470,7 +1470,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "almeja.png",
       "fortunes_old": [
         "조개는 끓는 물에서 입 꾹 다물고 버티다가 \"탁\" 하고 열려요. 열리면 국물이 우러나 있어요.",
@@ -1574,7 +1574,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "borracho.png",
       "fortunes_old": [
         "\"한 잔만\"은 한 번도 한 잔으로 끝난 적이 없어요. 오늘도 아마 그럴 거예요.",
@@ -1677,7 +1677,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "bandolon.png",
       "fortunes_old": [
         "노점 앞 아저씨는 10년째 한 곡만 쳐요. 동네 사람들은 그 곡이 들리면 \"아, 저녁이다\" 해요.",
@@ -1780,7 +1780,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "maceta.png",
       "fortunes_old": [
         "사흘 동안 물 주는 걸 까먹었는데 화분에 꽃이 폈어요. 화분은 자기 속도로 자라요.",
@@ -1883,7 +1883,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "garza.png",
       "fortunes_old": [
         "왜가리는 한 다리로 한 시간을 서 있어요. 사실 다리 하나는 쉬는 중이래요.",
@@ -2066,7 +2066,7 @@
         "오늘도 와 줘서 고마워요. 내일도 자리 비워 둘게요."
       ],
       "menus": [
-        "🍽️ 늘 먹던 그 메뉴 [삼촌이 채울 부분: 디니 단골 메뉴]",
+        "🍗 뽈페랑 늘 얘기하던 치킨",
         "🍲 단골집 김치찌개 + 🍚 고봉밥",
         "🍲 된장찌개 + 🥚 서비스 계란찜",
         "🍜 단골 칼국수 + 겉절이",
@@ -2090,7 +2090,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "mesero.png",
       "fortunes_old": [
         "메뉴판 없이 \"늘 먹던 거죠?\" 하는 날이에요. 오늘은 설명 안 해도 되는 사람이랑 보내세요.",
@@ -2194,7 +2194,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "abuela.png",
       "fortunes_old": [
         "오늘 \"더 먹어, 말랐어\"를 들으면 그대로 따르세요. 할머니 말은 다 맞아요.",
@@ -2298,7 +2298,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "escalera.png",
       "fortunes_old": [
         "7층 회식집 엘리베이터가 고장 났어요. 한 칸씩 가면 돼요. 도착하면 삼겹살이 있어요.",
@@ -2402,7 +2402,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "calamar.png",
       "fortunes_old": [
         "도망가고 싶은 날이죠. 먹물 쏘고 도망가는 건 오징어의 공식 기술이에요. 비겁한 거 아니에요.",
@@ -2505,7 +2505,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "gallo.png",
       "fortunes_old": [
         "오늘은 알람보다 먼저 소리 내는 날이에요. 먼저 말 걸어 보세요.",
@@ -2609,7 +2609,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "elote.png",
       "fortunes_old": [
         "오늘은 이에 옥수수가 껴도 활짝 웃는 날이에요. 거울은 나중에 봐요.",
@@ -2712,7 +2712,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "churro.png",
       "fortunes_old": [
         "오늘은 좋아하는 거에 푹 빠져도 되는 날이에요. 추로스가 초콜릿에 빠지듯이요.",
@@ -3022,7 +3022,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "salsa.png",
       "fortunes_old": [
         "오늘은 조금이면 충분한 날이에요. 한 방울이면 맛있고, 세 방울이면 울어요.",
@@ -3435,7 +3435,7 @@
       "grade": "normal",
       "grade_ko": "보통",
       "rate": "보통 칸: 평소 95%, 😮‍💨 90%, 힘든 주 85%",
-      "cooldown_days": 3,
+      "cooldown_days": 7,
       "image_file": "cantarito.png",
       "fortunes_old": [
         "오늘의 행운은 물이에요. 항아리 하나만큼 마시세요. 아니, 세 잔만요.",
@@ -3502,7 +3502,7 @@
           "뽈페가 나온 날",
           "😮‍💨 → 많이 (안전 카드가 먼저)"
         ],
-        "cooldown_days": 30,
+        "cooldown_days": 70,
         "expected": "1년에 대략 3~6번 (첫 번째는 언제 올지 모름)"
       },
       "first_time": {
@@ -3700,7 +3700,7 @@
           "반짝 카드가 나온 날 (그날 뽈페 0%. 대신 뽈페가 저녁을 산다)",
           "😮‍💨 → 많이 (안전 카드가 먼저)"
         ],
-        "cooldown_days": 30,
+        "cooldown_days": 70,
         "all_day": "나온 날은 하루 종일(다음 날 새벽 5시까지) 화면 구석에 작은 뽈페 아이콘. 누르면 guard_lines 중 하나(그날 같은 줄 반복 없음). 로로 소개 대신 roro_reactions 중 하나",
         "expected": "1년에 대략 3~6번 (힘든 날이 많은 해일수록 많이, 30일 휴식 때문에 많아도 12번)"
       },
@@ -3892,7 +3892,7 @@
         }
       ],
       "mute_jokes": true,
-      "note": "2026-12 수정: 전화번호는 phone 한 곳에만 넣는다. 비어 있으면 전화·문자 버튼은 숨기고 로로 위로 문구와 \"천막에 조금 있을래\"·\"나가기\"만 보인다. 번호를 넣으면 두 버튼이 나타난다",
+      "note": "전화번호 phone 이 비어 있으면 전화·문자 버튼 없이 '뽈페에게 카톡하세요!' 한 줄과 천막에 남는 버튼만 보인다. 번호를 넣으면 전화·문자 버튼이 나타난다",
       "phone": "",
       "rest_lines": [
         "어서 와. 좀 쉬다 가.",

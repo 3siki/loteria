@@ -52,11 +52,32 @@ export function pickNotSame(n, prev, rng = Math.random) {
   do { i = Math.floor(rng() * n); } while (i === prev);
   return i;
 }
+// '[삼촌이 채울 부분' 이 들어 있는 칸은 고르지도, 보여 주지도 않는다
+export function filledIndices(arr) {
+  const out = [];
+  for (let i = 0; i < (arr ? arr.length : 0); i++) if (isFilled(arr[i])) out.push(i);
+  return out;
+}
+export function pickFilled(arr, hist, keyOf, today, within, rng = Math.random) {
+  const idx = filledIndices(arr);
+  if (!idx.length) return -1;
+  const free = [];
+  let oldest = idx[0], oldestAge = -1;
+  for (const i of idx) {
+    const last = hist?.[keyOf(i)];
+    const age = last == null ? Infinity : diffDays(last, today);
+    if (!(age < within)) free.push(i);
+    if (age > oldestAge) { oldestAge = age; oldest = i; }
+  }
+  const pool = free.length ? free : [oldest];
+  return pool[Math.floor(rng() * pool.length)];
+}
+export const textAt = (arr, i) => (arr && Number.isInteger(i) && i >= 0 && isFilled(arr[i]) ? arr[i] : '');
 
 // ---------- 상태 ----------
 export function newState(today) {
   return {
-    v: 1,
+    v: 2,
     startDay: today,
     settings: { notifications: true, notifyTime: '20:00', sound: true, music: false },
     draws: [],            // {day,mood,tiredLevel,cardId,grade,fortuneIdx,warmIdx,menuIdx,fortuneText,isSafety,at}
@@ -281,55 +302,53 @@ export function commitDraw(S, C, today, choice, tiredLevel = null, rng = Math.ra
   } else if (cardId === 'la_dini') {
     // 2026-12-01 대표 결정: 기록 줄 없이 축복 문구만
     const BL = c.blessing_lines || [];
-    if (BL.length) {
-      const bi = pickIdx(BL.length, H, (i) => `la_dini:b:${i}`, today, 60, rng);
-      H[`la_dini:b:${bi}`] = today;
-      fortune = BL[bi];
-    } else fortune = laDiniFortune(S, C, today);
+    const bi = pickFilled(BL, H, (i) => `la_dini:b:${i}`, today, 60, rng);
+    if (bi >= 0) { H[`la_dini:b:${bi}`] = today; fortune = BL[bi]; }
+    else fortune = laDiniFortune(S, C, today);
     rec.fortuneText = fortune;
     const W = c.warm_lines || [];
-    if (W.length) {
-      const wi = pickIdx(W.length, H, (i) => `la_dini:w:${i}`, today, 60, rng);
-      H[`la_dini:w:${wi}`] = today; rec.warmIdx = wi; warm = W[wi];
-    }
+    const wi = pickFilled(W, H, (i) => `la_dini:w:${i}`, today, 60, rng);
+    if (wi >= 0) { H[`la_dini:w:${wi}`] = today; rec.warmIdx = wi; warm = W[wi]; }
   } else {
-    const fi = pickIdx(c.fortunes.length, H, (i) => `${cardId}:f:${i}`, today, 60, rng);
-    const wi = pickIdx(c.warm_lines.length, H, (i) => `${cardId}:w:${i}`, today, 60, rng);
-    const mi = pickIdx(c.menus.length, H, (i) => `${cardId}:m:${i}`, today, 14, rng);
-    H[`${cardId}:f:${fi}`] = H[`${cardId}:w:${wi}`] = H[`${cardId}:m:${mi}`] = today;
+    const fi = pickFilled(c.fortunes, H, (i) => `${cardId}:f:${i}`, today, 60, rng);
+    const wi = pickFilled(c.warm_lines, H, (i) => `${cardId}:w:${i}`, today, 60, rng);
+    const mi = pickFilled(c.menus, H, (i) => `${cardId}:m:${i}`, today, 14, rng);
+    if (fi >= 0) H[`${cardId}:f:${fi}`] = today;
+    if (wi >= 0) H[`${cardId}:w:${wi}`] = today;
+    if (mi >= 0) H[`${cardId}:m:${mi}`] = today;
     Object.assign(rec, { fortuneIdx: fi, warmIdx: wi, menuIdx: mi });
-    fortune = c.fortunes[fi]; warm = c.warm_lines[wi]; menu = c.menus[mi];
+    fortune = textAt(c.fortunes, fi); warm = textAt(c.warm_lines, wi); menu = textAt(c.menus, mi);
   }
 
   // 🍺 술 마신 날: 해장 추천 (14일 반복 금지)
   let hangover = '';
   const HM = C.hangover?.menus || [];
   if (choice.mood === 'drank' && HM.length) {
-    const hi = pickIdx(HM.length, H, (i) => `hangover:${i}`, today, 14, rng);
-    H[`hangover:${hi}`] = today; rec.hangoverIdx = hi; hangover = HM[hi];
+    const hi = pickFilled(HM, H, (i) => `hangover:${i}`, today, 14, rng);
+    if (hi >= 0) { H[`hangover:${hi}`] = today; rec.hangoverIdx = hi; hangover = HM[hi]; }
     menu = ''; // 술 마신 날은 해장 메뉴만 보여 준다 (카드 기본 메뉴는 숨김)
   }
 
   // 로로 한마디: 보통·반짝 = 기분별 소개, 뽈페·크리스마스 = 반응
   let roro = null;
   if (c.roro_reactions) {
-    const ri = pickIdx(c.roro_reactions.length, H, (i) => `${cardId}:r:${i}`, today, 10, rng);
-    H[`${cardId}:r:${ri}`] = today;
-    roro = c.roro_reactions[ri];
+    const ri = pickFilled(c.roro_reactions, H, (i) => `${cardId}:r:${i}`, today, 10, rng);
+    if (ri >= 0) { H[`${cardId}:r:${ri}`] = today; roro = c.roro_reactions[ri]; }
   } else if (grade !== 'legendary' && choice.mood) {
     const intros = C.roro[choice.mood].intros;
-    const ri = pickIdx(intros.length, H, (i) => `roro:${choice.mood}:i:${i}`, today, 10, rng);
-    H[`roro:${choice.mood}:i:${ri}`] = today;
-    roro = intros[ri].replaceAll('{card}', c.name_ko);
+    const ri = pickFilled(intros, H, (i) => `roro:${choice.mood}:i:${i}`, today, 10, rng);
+    if (ri >= 0) { H[`roro:${choice.mood}:i:${ri}`] = today; roro = intros[ri].replaceAll('{card}', c.name_ko); }
   }
 
   // 반짝 = 뽈페 저녁
   let dinner = null;
   if (grade === 'shiny') {
-    const L = C.special_cards.polpe.dinner_lines;
-    const di = pickNotSame(L.length, S.last.dinner, rng);
-    S.last.dinner = di;
-    dinner = L[di];
+    const lines = (C.special_cards.polpe.dinner_lines || []).filter(isFilled);
+    if (lines.length) {
+      const di = pickNotSame(lines.length, S.last.dinner, rng);
+      S.last.dinner = di;
+      dinner = lines[di];
+    }
   }
 
   // 상태
@@ -353,23 +372,108 @@ export function commitSafety(S, today, now = Date.now()) {
 
 // 오늘 카드 다시 보기용: 기록에서 결과 복원
 export function rebuildResult(S, C, rec) {
-  const c = cardData(C, rec.cardId);
-  let fortune, warm = '', menu = '';
-  if (rec.cardId === 'birthday') { fortune = c.fortune; menu = c.menu; warm = c.warm_line; }
-  else if (rec.cardId === 'la_dini') { fortune = rec.fortuneText; warm = c.warm_lines?.[rec.warmIdx] ?? c.warm_lines?.[0] ?? ''; }
-  else { fortune = c.fortunes[rec.fortuneIdx]; warm = c.warm_lines[rec.warmIdx]; menu = c.menus[rec.menuIdx]; }
-  const hangover = rec.hangoverIdx != null ? C.hangover?.menus?.[rec.hangoverIdx] || '' : '';
+  const c = cardData(C, rec?.cardId);
+  if (!c || !rec) return null;
+  let fortune = '', warm = '', menu = '';
+  if (rec.cardId === 'birthday') {
+    fortune = textAt([c.fortune], 0); menu = textAt([c.menu], 0); warm = textAt([c.warm_line], 0);
+  } else if (rec.cardId === 'la_dini') {
+    fortune = isFilled(rec.fortuneText) ? rec.fortuneText : '';
+    warm = textAt(c.warm_lines, rec.warmIdx);
+  } else {
+    fortune = textAt(c.fortunes, rec.fortuneIdx);
+    warm = textAt(c.warm_lines, rec.warmIdx);
+    menu = textAt(c.menus, rec.menuIdx);
+  }
+  const hangover = textAt(C.hangover?.menus, rec.hangoverIdx);
   if (hangover) menu = '';
   return { cardId: rec.cardId, grade: rec.grade, card: c, fortune, warm, menu, hangover, roro: null, dinner: null, replay: true, mood: rec.mood };
+}
+
+// ---------- 저장 마이그레이션 ----------
+// v1 기록은 칸 모양이 같다. v2 는 깨진 칸·모르는 카드는 빼고 나머지를 남긴다.
+export const SCHEMA = 2;
+const DAY_OK = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+export function migrateState(raw, C, today) {
+  const base = newState(today);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+  const known = C?.cards ? new Set([...(C.cards || []).map((c) => c.id), ...Object.keys(C.special_cards || {})]) : null;
+  const draws = [];
+  if (Array.isArray(raw.draws)) {
+    for (const d of raw.draws) {
+      if (!d || typeof d !== 'object' || !DAY_OK(d.day)) continue;
+      if (d.isSafety) { draws.push({ day: d.day, mood: d.mood || 'tired', tiredLevel: d.tiredLevel || 'lot', cardId: null, grade: null, isSafety: true, at: +d.at || 0 }); continue; }
+      if (typeof d.cardId !== 'string' || (known && !known.has(d.cardId))) continue;
+      draws.push(d);
+    }
+  }
+  const album = {};
+  if (raw.album && typeof raw.album === 'object' && !Array.isArray(raw.album)) {
+    for (const [id, a] of Object.entries(raw.album)) {
+      if (known && !known.has(id)) continue;
+      if (!a || typeof a !== 'object') continue;
+      const fortunes = Array.isArray(a.fortunes) ? a.fortunes.filter((f) => f && DAY_OK(f.day) && isFilled(f.text)) : [];
+      album[id] = { first: DAY_OK(a.first) ? a.first : (fortunes[0]?.day || today), count: Math.max(0, +a.count || fortunes.length), fortunes };
+    }
+  }
+  const keepDayMap = (obj) => {
+    const o = {};
+    if (!obj || typeof obj !== 'object') return o;
+    for (const [k, v] of Object.entries(obj)) {
+      if (known && !known.has(k)) continue;
+      if (DAY_OK(v)) o[k] = v;
+    }
+    return o;
+  };
+  const lineHistory = {};
+  if (raw.lineHistory && typeof raw.lineHistory === 'object') {
+    for (const [k, v] of Object.entries(raw.lineHistory)) if (typeof k === 'string' && DAY_OK(v)) lineHistory[k] = v;
+  }
+  const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+  const lotto = raw.lotto && typeof raw.lotto === 'object' && Array.isArray(raw.lotto.sets) ? raw.lotto : base.lotto;
+  return {
+    ...base,
+    v: SCHEMA,
+    startDay: DAY_OK(raw.startDay) ? raw.startDay : base.startDay,
+    splashDay: DAY_OK(raw.splashDay) ? raw.splashDay : null,
+    seenSplash: !!raw.seenSplash,
+    notifAsked: !!raw.notifAsked,
+    laDiniFirstSeen: DAY_OK(raw.laDiniFirstSeen) ? raw.laDiniFirstSeen : null,
+    settings: {
+      notifications: !!st.notifications,
+      notifyTime: typeof st.notifyTime === 'string' ? st.notifyTime : base.settings.notifyTime,
+      sound: st.sound !== false,
+      music: st.music === true,
+      ...(DAY_OK(st.lastBackup) ? { lastBackup: st.lastBackup } : {}),
+    },
+    draws,
+    album,
+    lineHistory,
+    cardLastDrawn: keepDayMap(raw.cardLastDrawn),
+    legendaryLast: keepDayMap(raw.legendaryLast),
+    navidadYears: Array.isArray(raw.navidadYears) ? raw.navidadYears.map(Number).filter((n) => Number.isInteger(n)) : [],
+    lettersOpened: Array.isArray(raw.lettersOpened) ? raw.lettersOpened.map(Number).filter((n) => Number.isInteger(n)) : [],
+    uncleCardsShown: Array.isArray(raw.uncleCardsShown) ? raw.uncleCardsShown.filter(DAY_OK) : [],
+    attendance: {
+      milestonesShown: Array.isArray(raw.attendance?.milestonesShown) ? raw.attendance.milestonesShown.filter((n) => typeof n === 'number') : [],
+      comebackFor: DAY_OK(raw.attendance?.comebackFor) ? raw.attendance.comebackFor : null,
+    },
+    rewardCheck: raw.rewardCheck && typeof raw.rewardCheck === 'object' ? raw.rewardCheck : {},
+    last: { ...base.last, ...(raw.last && typeof raw.last === 'object' ? raw.last : {}) },
+    polpeGuard: raw.polpeGuard && DAY_OK(raw.polpeGuard.day)
+      ? { day: raw.polpeGuard.day, used: Array.isArray(raw.polpeGuard.used) ? raw.polpeGuard.used.filter((n) => typeof n === 'number') : [] }
+      : base.polpeGuard,
+    lotto,
+  };
 }
 
 // ---------- 편지 ----------
 // 내용이 채워진 편지만 번호 순서대로 줄을 세우고, k번째 편지는 카드 7k장째에 온다 (7·14·21·28·35…).
 // 빈 칸(내용 없음)은 줄에 안 들어가고, 나중에 채우면 그 순서 자리로 들어간다.
 export const filledLetters = (letters) => letters.filter((l) => isFilled(l.body)).sort((a, b) => a.no - b.no);
-export function letterOrdinal(letters, no) {
-  const i = filledLetters(letters).findIndex((l) => l.no === no);
-  return i < 0 ? no : i + 1;
+// 화면에 적는 N번째는 편지 칸 번호다. 앞 칸을 나중에 채워도 이미 연 편지의 번호는 그대로다.
+export function letterOrdinal(_letters, no) {
+  return no;
 }
 // 카드 total장 기준으로 와 있는데 아직 안 연 첫 편지
 export function letterDue(total, letters, opened = []) {

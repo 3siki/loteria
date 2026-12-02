@@ -216,6 +216,7 @@ nav button.on{color:var(--cream)} nav button.on b{filter:none;transform:translat
 .safety .card .over b{font-family:'Jua';font-size:clamp(17px,5.2vw,21px);font-weight:400;line-height:1.35}
 .safety .card .over p{margin:10px 0 0;font-size:clamp(13.5px,4vw,15.5px)}
 .safety .btn{font-family:'Gowun Dodum';font-size:16px}
+.kakao-line{text-align:center;background:#fff1cf;color:var(--ink);border-radius:14px;padding:12px 14px;margin:0 0 10px;font-size:18px;box-shadow:0 4px 0 #c9b88f}
 #stage.splash-stage{padding:0;background:#11142e}
 .splash{position:absolute;inset:0;overflow:hidden;transition:opacity .45s,transform .45s}
 .splash.out{opacity:0;transform:scale(1.06)}
@@ -423,7 +424,7 @@ select{font:inherit;min-height:44px;padding:8px 10px;border-radius:10px;border:1
   padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
 #toast.on{opacity:1}
 /* 브라우저 첫 방문 설치 카드. 카드 바깥은 그대로 눌린다 */
-#installCard{position:absolute;left:10px;right:10px;bottom:calc(var(--nav-h) + var(--safe-b) + 8px);z-index:30;
+#installCard{position:absolute;left:10px;right:10px;top:calc(var(--safe-t) + 62px);z-index:30;
   display:flex;align-items:center;gap:10px;background:var(--paper);color:var(--ink);border-radius:18px;
   padding:8px 8px 8px 10px;box-shadow:0 5px 0 #c9b88f,0 12px 28px rgba(0,0,0,.35)}
 #installCard[hidden],#installCard [hidden]{display:none !important}
