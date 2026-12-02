@@ -1,5 +1,5 @@
 // 오프라인 캐시 + 하루 한 번 알림 (Android 크롬 홈 화면 앱: periodic sync)
-const VER = 'dini-v6'; // 앱 파일이나 그림을 바꾸면 숫자를 올린다 (옛 캐시는 새 버전이 켜질 때 지워짐)
+const VER = 'dini-v7'; // 앱 파일이나 그림을 바꾸면 숫자를 올린다 (옛 캐시는 새 버전이 켜질 때 지워짐)
 const SHELL = [
   './', 'index.html', 'app.js', 'logic.js', 'manifest.webmanifest',
   'data/content.json', 'data/letters.json',

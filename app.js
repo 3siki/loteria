@@ -260,7 +260,7 @@ function fitBands(root = document) {
 let fitT = null;
 new MutationObserver(() => { clearTimeout(fitT); fitT = setTimeout(() => fitBands(), 30); })
   .observe(document.documentElement, { childList: true, subtree: true });
-addEventListener('resize', () => { fitBands(); layoutHomeScene(); });
+addEventListener('resize', () => fitBands());
 document.fonts?.ready.then(() => fitBands());
 
 // 등급 표시 띠
@@ -359,8 +359,8 @@ function renderHub() {
     `<button class="hs ${cls}" data-go="${tabId}" style="left:${box[0]}%;top:${box[1]}%;width:${box[2]}%;height:${box[3]}%" aria-label="${title}">
       <span class="chip"><b>${title}</b><small>${sub}</small></span></button>`;
   $('#s-home').innerHTML = `
+    <div class="home-bg"></div>
     <div class="scene-home">
-      <div class="scene-fit">
       <img src="img/home.jpg" alt="" draggable="false">
       <div class="bulbs">${[[3,15.2],[13,13.4],[22.5,12.2],[33,11.4],[44,10.9],[56,10.9],[67,11.4],[77.5,12.2],[87,13.4],[97,15.2]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${(i * 0.37) % 2.2}s"></i>`).join('')}</div>
       <div class="stars">${[[46,4.6],[60,8.2],[33,8.6],[70,16.5],[18,17.5]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${i * 0.6}s"></i>`).join('')}</div>
@@ -370,38 +370,10 @@ function renderHub() {
       ${spot('album', 'chest', [49, 69, 46, 22], '📒 앨범', `${got} / ${ids.length}장`)}
       <button class="hs roro-spot" id="roroSpot" style="left:59%;top:26%;width:40%;height:20%" aria-label="로로 알아보기"><span class="chip"><b>로로 알아보기</b></span></button>
       <div class="home-bubble" id="homeBubble">${esc(hubText)}</div>
-      </div>
     </div>`;
-  layoutHomeScene();
   $('#roroSpot').onclick = () => go('roro');
   $('#homeBubble').onclick = () => go('roro');
   $('#s-home').querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => { if (b.dataset.go === 'today') { audioInit(); askMotion(); } go(b.dataset.go); }));
-}
-
-// 그림은 화면을 덮도록 키우고, 카드·로로·이름표가 머리띠와 하단 메뉴 사이에 남게 맞춘다
-function layoutHomeScene() {
-  const scene = $('.scene-home'), fit = $('.scene-fit');
-  if (!scene || !fit || !scene.clientWidth) return;
-  const W = scene.clientWidth, H = scene.clientHeight;
-  const RATIO = 1976 / 800;
-  let fw = W, fh = W * RATIO;
-  if (fh < H) { fh = H; fw = H / RATIO; }
-  const sceneBox = scene.getBoundingClientRect();
-  const headerB = $('header')?.getBoundingClientRect().bottom ?? sceneBox.top;
-  const navTop = $('nav')?.getBoundingClientRect().top ?? sceneBox.bottom;
-  const safeTop = Math.max(8, headerB - sceneBox.top + 8);
-  const safeBot = Math.min(H - 8, navTop - sceneBox.top - 8);
-  const fTop = 0.17, fBot = 0.69; // 운세 칩 위 ~ 통계·앨범 칩 아래 (그림 비율)
-  const minTop = safeTop - fTop * fh;
-  const maxTop = safeBot - fBot * fh;
-  let top = (H - fh) / 2;
-  if (minTop <= maxTop) top = Math.max(minTop, Math.min(maxTop, top));
-  else top = minTop;
-  fit.style.width = fw + 'px';
-  fit.style.height = fh + 'px';
-  fit.style.left = (W - fw) / 2 + 'px';
-  fit.style.top = top + 'px';
-  fit.style.transform = 'none';
 }
 
 async function onMood(m) {
