@@ -6,14 +6,15 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (s = '') => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const KEY = 'dini_loteria_v1';
 
-// ---------- 개발 모드 (?dev=1) ----------
+// ---------- 테스트 모드 (?dev=1) ----------
+// 주소에 ?dev=1 을 붙여 연 그 화면에서만 켜진다. 어디에도 저장하지 않는다 (새로 열면 꺼짐).
+// 예전 버전이 남겨 둔 마스터 표시(master=1, 세션 dev)는 열 때마다 지운다.
 const params = new URLSearchParams(location.search);
-// 마스터 모드(대표 테스트용): 제목을 5번 연속 누르면 켜고 끔. 폰에 저장돼서 앱으로 설치해도 유지됨. ?dev=1 / ?dev=0 도 됨
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { return null; } };
-if (params.has('dev')) { ls('master', params.get('dev') === '0' ? null : '1'); sessionStorage.setItem('dev', params.get('dev') === '0' ? '' : '1'); }
-// ★ 테스트 모드: 디니에게 건네기 전에 false 로 바꾸기 (?dev=1 로는 언제든 켤 수 있음)
-const TEST_MODE = false;
-const DEV = { on: ls('master') === '1' || (TEST_MODE ? sessionStorage.getItem('dev') !== '' : !!sessionStorage.getItem('dev')), offset: +(sessionStorage.getItem('dev_offset') || 0), force: null };
+ls('master', null);
+try { sessionStorage.removeItem('dev'); } catch {}
+const DEV = { on: params.get('dev') === '1', offset: 0, force: null };
+try { if (DEV.on) DEV.offset = +(sessionStorage.getItem('dev_offset') || 0); else sessionStorage.removeItem('dev_offset'); } catch {}
 const now = () => Date.now() + DEV.offset;
 const today = () => L.appDay(now());
 
@@ -28,6 +29,8 @@ const IMG_VER = { polpe: 2, la_dini: 2, navidad: 1 };
 const imgOf = (id) => (IMG_MISSING.has(id) ? null : `img/cards/${IMG_NAME[id] || id}.jpg${IMG_VER[id] ? '?v=' + IMG_VER[id] : ''}`);
 const FACE = { happy: 'face2', meh: 'front', tired: 'face4', drank: 'face3' };
 const roroImg = (f = 'front') => `img/roro/${f}.jpg`;
+// 큰 로로(기분 고르기·흔들기·소개)는 배경이 투명한 그림을 쓴다
+const roroPng = (f = 'front') => `img/roro/${f}.png`;
 const BIRTHDAY_VILLAGERS = [
   ['시장 할머니', '오늘은 잔소리 안 해. …더 먹어.'],
   ['늦는 친구', '안 늦었지? 안 늦었다고 해 줘.'],
@@ -35,16 +38,30 @@ const BIRTHDAY_VILLAGERS = [
 
 // ---------- 저장 ----------
 function load() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(KEY);
+    raw = localStorage.getItem(KEY);
     if (raw) return Object.assign(L.newState(today()), JSON.parse(raw));
-  } catch (e) { console.warn('저장 읽기 실패', e); }
+  } catch (e) {
+    console.warn('저장 읽기 실패', e);
+    // 읽지 못한 기록은 덮어쓰지 않고 따로 보관해 둔다
+    try { if (raw) localStorage.setItem(KEY + '_broken', raw); } catch {}
+  }
   return L.newState(today());
 }
+let saveWarnAt = 0;
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.warn('저장 실패', e); }
+  let ok = true;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) {
+    ok = false; console.warn('저장 실패', e);
+    const t = Date.now();
+    if (t - saveWarnAt > 60000) { saveWarnAt = t; toast('기록을 저장하지 못했어요. 설정의 ‘기록 내보내기’로 백업해 두세요.', 5000); }
+  }
   mirrorForSW();
+  return ok;
 }
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- 소리 ----------
 const SFX = { ctx: null, buf: {}, rain: null };
@@ -70,6 +87,7 @@ function sfx(n, vol = 0.7) {
 function buzz(p) { try { if (S.settings.sound) navigator.vibrate?.(p); } catch {} }
 // 종이 조각(파펠 피카도)이 흩날리기
 function confetti(n = 24) {
+  if (reduced()) return;
   const box = document.createElement('div'); box.className = 'confetti';
   const cols = ['#c8372d', '#e3a92b', '#e86aa0', '#4fa3c7', '#e8752a', '#3f8f5a'];
   for (let i = 0; i < n; i++) {
@@ -108,7 +126,7 @@ function rainOff() {
 
 // ---------- 배경음악 (전설 카드가 나온 날) ----------
 const MUSIC = { id: null, src: null, gain: null, bufs: {} };
-const musicOn = () => S.settings.music !== false;
+const musicOn = () => S.settings.music === true; // 기본은 꺼짐
 async function musicPlay(id) {
   if (!musicOn() || !SFX.ctx) return musicStop();
   if (MUSIC.id === id) return;
@@ -182,7 +200,10 @@ function stopShake() { if (MOTION.fn) window.removeEventListener('devicemotion',
 
 // ---------- 무대 ----------
 const stageEl = () => $('#stage');
-function stage(html, cls = '') { const st = stageEl(); st.className = 'on ' + cls; st.innerHTML = html; return st; }
+// 뒤로가기용 기록 한 칸. 화면이 바뀌거나 창·무대가 열릴 때마다 쌓아 두고,
+// 뒤로가기(popstate)를 누르면 앱이 닫히는 대신 한 단계씩 되돌아간다.
+function pushHist() { if (typeof exiting !== 'undefined' && exiting) return; try { history.pushState({ lot: 1 }, ''); } catch {} }
+function stage(html, cls = '') { const st = stageEl(); if (!st.classList.contains('on')) pushHist(); st.className = 'on ' + cls; st.innerHTML = html; return st; }
 function stageOff() { const st = stageEl(); st.className = ''; st.innerHTML = ''; STAGE_BACK = null; }
 function tap(min = 350, label = '화면을 눌러 계속') {
   return new Promise((res) => {
@@ -214,6 +235,7 @@ function sparkles(n = 9) {
   return `<div class="sparkles">${s}</div>`;
 }
 function petals(el, n = 26) {
+  if (reduced()) return;
   const b = document.createElement('div'); b.className = 'burst'; b.innerHTML = '<div class="ray"></div>';
   for (let i = 0; i < n; i++) {
     const p = document.createElement('i'); p.className = 'petal';
@@ -258,7 +280,7 @@ let tab = 'home';
 // 뒤로가기용 기록: 이전 탭들, 화면 안의 이전 단계, 무대(편지·쉼터 등) 닫기
 let tabStack = [], subBack = null, STAGE_BACK = null;
 function go(t, { back = false } = {}) {
-  if (!back && t !== tab) { tabStack.push(tab); if (tabStack.length > 30) tabStack.shift(); }
+  if (!back && t !== tab) { tabStack.push(tab); if (tabStack.length > 30) tabStack.shift(); pushHist(); }
   subBack = null;
   tab = t;
   document.getElementById('app').classList.toggle('home-mode', t === 'home');
@@ -268,7 +290,7 @@ function go(t, { back = false } = {}) {
   stopShake();
   MUSIC.quiet = false;
   MUSIC.drawSession = t === 'today' && !L.drawnToday(S, today());
-  ({ home: renderHub, today: renderToday, album: renderAlbum, stats: renderStats, lotto: renderLotto, roro: renderRoro })[t]();
+  ({ home: renderHub, today: renderToday, album: renderAlbum, stats: renderStats, cal: renderCalTab, lotto: renderLotto, roro: renderRoro })[t]();
   if (SFX.ctx && !busy) musicSync();
 }
 
@@ -280,6 +302,7 @@ function renderToday() {
   document.getElementById('app').classList.toggle('party', L.monthDay(t) === '03-15');
   const rec = L.drawnToday(S, t);
   if (rec) return showResult(L.rebuildResult(S, C, rec), { replay: true });
+  if (L.restedToday(S, t)) return safety(true); // 많이 힘든 날: 오늘은 카드를 다시 뽑지 않고 쉬는 화면만
   if (L.dateCardFor(S, t)) return runDraw(null, null);
   home();
 }
@@ -290,7 +313,7 @@ function home() {
   $('#s-today').innerHTML = `
     <div class="roro-wrap">
       <div class="bubble">오늘 기분은 어때? 골라 주면 카드가 달라져.</div>
-      <img class="roro bob" src="${roroImg('front')}" alt="로로">
+      <img class="roro bob" src="${roroPng('front')}" alt="로로">
     </div>
     <div class="moods">${C.moods.map((m) => `<button class="mood" data-m="${m.id}"><b>${m.emoji}</b><span>${esc(m.label)}</span></button>`).join('')}</div>
     <p class="hint">📱 기분을 안 고르고 바로 흔들면 '그냥 그런 날'로 뽑아요.</p>`;
@@ -322,6 +345,8 @@ function renderHub() {
   const t = today();
   if (!hubLine || hubLine.day !== t) hubLine = { day: t, text: greetingLine() };
   const rec = L.drawnToday(S, t);
+  const rested = L.restedToday(S, t);
+  const hubText = rested ? C.special_cards.safety.hub_line : hubLine.text;
   const recCard = rec && L.cardData(C, rec.cardId);
   const W = L.lottoWeek(t);
   const sets = S.lotto.round === W.round ? S.lotto.sets.length : 0;
@@ -339,12 +364,12 @@ function renderHub() {
       <img src="img/home.jpg" alt="" draggable="false">
       <div class="bulbs">${[[3,15.2],[13,13.4],[22.5,12.2],[33,11.4],[44,10.9],[56,10.9],[67,11.4],[77.5,12.2],[87,13.4],[97,15.2]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${(i * 0.37) % 2.2}s"></i>`).join('')}</div>
       <div class="stars">${[[46,4.6],[60,8.2],[33,8.6],[70,16.5],[18,17.5]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:${i * 0.6}s"></i>`).join('')}</div>
-      ${spot('today', 'deck' + (rec ? '' : ' glow'), [27, 19.5, 31, 26], '🃏 오늘의 운세 카드', rec ? `오늘: ${esc(recCard.name_ko)} ✓` : '눌러서 뽑기')}
+      ${spot('today', 'deck' + (rec || rested ? '' : ' glow'), [27, 19.5, 31, 26], '🃏 오늘의 운세 카드', rec ? `오늘: ${esc(recCard.name_ko)} ✓` : rested ? '오늘은 쉬는 날' : '눌러서 뽑기')}
       ${spot('lotto', 'cage', [1, 29, 28, 14], '🎱 로또 번호', `${W.round}회 · ${sets}/5`)}
       ${spot('stats', 'board', [2.5, 69, 40, 23], '📊 통계', `연속 ${current}일 · ${total}장`)}
       ${spot('album', 'chest', [49, 69, 46, 22], '📒 앨범', `${got} / ${ids.length}장`)}
       <button class="hs roro-spot" id="roroSpot" style="left:59%;top:26%;width:40%;height:20%" aria-label="로로"></button>
-      <div class="home-bubble" id="homeBubble">${esc(hubLine.text)}</div>
+      <div class="home-bubble" id="homeBubble">${esc(hubText)}</div>
     </div>`;
   $('#roroSpot').onclick = () => go('roro');
   $('#homeBubble').onclick = () => go('roro');
@@ -358,7 +383,7 @@ async function onMood(m) {
     const q = C.mood_extra_question.tired;
     $('#s-today').innerHTML = `
       <div class="roro-wrap"><div class="bubble">${esc(q.question)}</div>
-      <img class="roro" src="${roroImg('face4')}" alt="로로" style="width:120px"></div>
+      <img class="roro" src="${roroPng('face4')}" alt="로로" style="width:120px"></div>
       <div class="twobtn" style="margin-top:12px">${q.options.map((o) => `<button class="btn cream" data-o="${o.id}">${esc(o.label)}</button>`).join('')}</div>
       <button class="btn ghost" id="backHome">다시 고를래</button>`;
     $('#backHome').onclick = home;
@@ -376,7 +401,7 @@ function readyShake(m, level) {
   S.lineHistory[`roro:${m}:g:${gi}`] = t; save();
   $('#s-today').innerHTML = `
     <div class="roro-wrap"><div class="bubble">${esc(gs[gi])}</div>
-    <img class="roro" src="${roroImg(FACE[m])}" alt="로로" style="width:130px"></div>
+    <img class="roro" src="${roroPng(FACE[m])}" alt="로로" style="width:130px"></div>
     <div class="phone">📱</div>
     <p class="hint jua" style="font-size:18px;color:var(--cream)">폰을 흔들어 줘!</p>
     <button class="btn" id="pressBtn">흔들기 대신 누르기</button>
@@ -393,14 +418,18 @@ function readyShake(m, level) {
 }
 
 async function runDraw(mood, level, forced = null) {
-  if (busy) return; busy = true;
+  if (busy) return;
+  if (L.restedToday(S, today())) { renderToday(); return; }
+  busy = true;
   try {
     audioInit();
     const t = today();
-    const choice = forced || L.chooseCard(S, C, t, mood, Math.random, DEV.force);
+    // 엎어 놓은 4장을 미리 정해 두고, 디니가 고른 칸이 그대로 오늘의 카드가 된다
+    const cands = forced ? Array.from({ length: 4 }, () => ({ ...forced })) : L.chooseCandidates(S, C, t, mood, Math.random, DEV.force);
     DEV.force = null;
-    const res = L.commitDraw(S, C, t, choice, level, Math.random, now());
-    save();
+    await shuffle();
+    let res;
+    await pickOne((i) => { res = L.commitDraw(S, C, t, cands[i], level, Math.random, now()); save(); });
     if (res.isFirstLaDini) {
       await laDiniScene(res, false);
       stageOff();
@@ -408,8 +437,6 @@ async function runDraw(mood, level, forced = null) {
       showResult(res, { noFlip: true });
       return;
     }
-    await shuffle();
-    await pickOne();
     if (res.grade === 'legendary') await legendary(res);
     stageOff();
     busy = false;
@@ -420,9 +447,10 @@ async function runDraw(mood, level, forced = null) {
 }
 
 async function shuffle(ms = 1200) {
+  if (reduced()) ms = 350;
   const st = stage(`
     <img class="face" src="${roroImg('face1')}" alt="" style="margin-bottom:14px">
-    <div class="deck riffle">
+    <div class="deck ${reduced() ? '' : 'riffle'}">
       <div class="cb l"></div><div class="cb r"></div><div class="cb l" style="top:2px"></div><div class="cb r" style="top:2px"></div><div class="cb m"></div>
       <span class="wing l">🪶</span><span class="wing r">🪶</span>
     </div>
@@ -434,7 +462,7 @@ async function shuffle(ms = 1200) {
 
 // 섞은 뒤 엎어 놓은 4장 중에 한 장 고르기
 const PICK_LINES = ['네 장 중에 하나 골라 봐.', '자, 골라. 손 가는 대로.', '오늘은 어느 쪽이 끌려?', '하나만 골라. 나머진 내 거야.'];
-function pickOne() {
+function pickOne(onPick) {
   return new Promise((res) => {
     stage(`<img class="face" src="${roroImg('face1')}" alt="">
       <div class="big" style="font-size:21px">${esc(L.pick(PICK_LINES))}</div>
@@ -446,8 +474,9 @@ function pickOne() {
       if (stageEl().dataset.picked) return;
       stageEl().dataset.picked = '1';
       sfx('pick'); buzz(20);
+      onPick?.(+b.dataset.i); // 고른 칸 번호로 바로 결정·저장
       cards.forEach((x) => x.classList.add(x === b ? 'chosen' : 'gone'));
-      await wait(800);
+      await wait(reduced() ? 200 : 800);
       delete stageEl().dataset.picked;
       res();
     }));
@@ -458,7 +487,7 @@ function pickOne() {
 const SUSPENSE = ['두구두구두구…', '오늘의 카드는~~~', '자, 한 장 나왔다. 뭐게?', '뒤집는다? 뒤집는다?', '눈 감아. …아니 떠. 봐야지.'];
 async function intro(res) {
   stage(`
-    <img class="roro" src="${roroImg(FACE[res.mood] || 'front')}" alt="로로" style="width:150px">
+    <img class="roro" src="${roroPng(FACE[res.mood] || 'front')}" alt="로로" style="width:150px">
     <div class="big">${esc(L.pick(SUSPENSE))}</div>
     <div class="deck" style="width:110px;height:165px;margin-top:10px"><div class="cb"></div></div>`);
   await Promise.race([wait(1700), tap(250)]);
@@ -524,7 +553,7 @@ async function showResult(res, { replay = false, noFlip = false } = {}) {
       ${!replay && res.roro ? `<div class="roro-wrap" style="margin-top:14px"><div class="bubble">${esc(res.roro)}</div><img class="face" src="${roroImg(c.id === 'polpe' ? 'face3' : c.id === 'navidad' ? 'face2' : FACE[res.mood] || 'front')}" alt="로로" style="width:64px;height:64px"></div>` : ''}
       <div class="paper">${text}</div>
       ${villagers}${dinner}
-      <div class="footnote"><span>📒 앨범에 꽂혔어요</span><span>✉️ 편지까지 카드 ${L.cardsToNextLetter(total)}장</span></div>
+      ${footnoteHTML(total, replay)}
       ${ms}
       ${letter ? `<button class="btn" id="letterBtn">✉️ ${esc(letter.from)}한테서 편지가 왔어</button>` : ''}
       ${uncle ? `<button class="btn navy" id="uncleBtn">🎁 카드가 한 장 더 있어</button>` : ''}
@@ -550,24 +579,30 @@ async function showResult(res, { replay = false, noFlip = false } = {}) {
   }
 }
 
+// 다시 열 이유: 내일 카드까지 / 다음 편지까지 / 앨범 모은 수 (이미 있는 기록만 쓴다)
+function footnoteHTML(total, replay) {
+  const hrs = Math.ceil(L.msToNextDay(now()) / 3600000);
+  const toLetter = L.cardsToNextLetter(total, LETTERS);
+  const ids = ALBUM_ORDER(), got = ids.filter((id) => S.album[id]).length;
+  return `<div class="footnote">
+    <span>🌙 내일 카드까지 ${hrs <= 1 ? '1시간 안' : hrs + '시간'}</span>
+    ${toLetter != null ? `<span>✉️ 다음 편지까지 카드 ${toLetter}장</span>` : ''}
+    <span>📒 ${replay ? '' : '앨범에 꽂혔어요 · '}앨범 ${got}/${ids.length}장</span></div>`;
+}
 function pendingLetter() {
   const total = S.draws.filter((d) => !d.isSafety).length;
-  for (let n = 7; n <= total; n += 7) {
-    const l = L.letterForCount(n, LETTERS);
-    if (l && !S.lettersOpened.includes(l.no)) return l;
-  }
-  return null;
+  return L.letterDue(total, LETTERS, S.lettersOpened);
 }
 
 async function openLetter(l, fresh) {
   setTimeout(() => (STAGE_BACK = () => stageEl().click()), 0);
   if (fresh) {
-    stage(`<div class="envelope">✉️</div><div class="big">${esc(l.from)}한테서 편지가 왔어</div><p class="sub">${l.no}번째 편지</p>`);
+    stage(`<div class="envelope">✉️</div><div class="big">${esc(l.from)}한테서 편지가 왔어</div><p class="sub">${L.letterOrdinal(LETTERS, l.no)}번째 편지</p>`);
     await tap(400, '눌러서 열기');
   }
   const kid = l.from === '풍선 아이';
   sfx('letter');
-  stage(`<div class="letter ${kid ? 'kid' : ''}"><span class="from">${esc(l.from)} · ${l.no}번째 편지</span>${esc(l.body)}${kid ? '\n\n   🎈\n   ╰──────' : ''}</div>`);
+  stage(`<div class="letter ${kid ? 'kid' : ''}"><span class="from">${esc(l.from)} · ${L.letterOrdinal(LETTERS, l.no)}번째 편지</span>${esc(l.body)}${kid ? '\n\n   🎈\n   ╰──────' : ''}</div>`);
   if (!S.lettersOpened.includes(l.no)) { S.lettersOpened.push(l.no); save(); }
   await tap(800, '눌러서 닫기');
   stageOff();
@@ -585,17 +620,22 @@ async function openUncle(u) {
 }
 
 // ---------- 안전 카드 ----------
-function safety() {
+function safety(again = false) {
   stopShake();
   MUSIC.quiet = true; musicStop();
-  subBack = () => { MUSIC.quiet = false; home(); };
+  // 이미 오늘 쉬는 날로 기록했으면 다시 기록하지 않고 같은 화면만 보여 준다
+  subBack = () => { MUSIC.quiet = false; go('home', { back: true }); };
   const sc = C.special_cards.safety;
-  L.commitSafety(S, today(), now()); save();
-  const btns = sc.buttons.map((b, i) => {
-    const num = b.tel || b.sms;
-    if (num != null && !L.isFilled(num)) return '';
-    if (b.tel) return `<a class="btn cream" href="tel:${esc(b.tel)}" style="text-decoration:none;text-align:center">${esc(b.label)}</a>`;
-    if (b.sms) return `<a class="btn cream" href="sms:${esc(b.sms)}" style="text-decoration:none;text-align:center">${esc(b.label)}</a>`;
+  if (!again && !L.restedToday(S, today())) { L.commitSafety(S, today(), now()); save(); }
+  // 전화번호는 sc.phone 한 곳에만. 비어 있으면 전화·문자 버튼은 숨기고, 나가는 길은 그대로 있다
+  const phone = L.isFilled(sc.phone) ? sc.phone.trim() : '';
+  const btns = sc.buttons.map((b) => {
+    const num = b.kind ? phone : (b.tel || b.sms);
+    if (b.kind || b.tel || b.sms) {
+      if (!L.isFilled(num)) return '';
+      const scheme = b.kind === 'sms' || b.sms ? 'sms' : 'tel';
+      return `<a class="btn cream" href="${scheme}:${esc(num)}" style="text-decoration:none;text-align:center">${esc(b.label)}</a>`;
+    }
     return `<button class="btn navy" data-a="${b.action}">${esc(b.label)}</button>`;
   }).join('');
   $('#s-today').innerHTML = `
@@ -603,14 +643,16 @@ function safety() {
       <div class="cardbox"><div class="card"><img src="img/cards/safety.jpg" alt="">
         <div class="over"><b>${esc(sc.title)}</b><p>${esc(sc.body)}</p></div></div></div>
       <div style="margin-top:18px">${btns}</div>
-      <button class="btn ghost" id="backHome">처음 화면으로</button>
+      <button class="btn ghost" id="backHome">나가기 (처음 화면으로)</button>
     </div>`;
   $('#s-today').querySelector('[data-a=quiet_tent]')?.addEventListener('click', quietTent);
-  $('#backHome').onclick = home;
+  $('#backHome').onclick = () => { MUSIC.quiet = false; go('home'); };
 }
 // 쉬어 가는 집: 소파에서 TV 보는 뽈페, 옆에서 아령 드는 로로 (밖엔 비, 안은 따뜻)
-const REST_LINES = ['어서 와. 좀 쉬다 가.', '여기 앉아. 자리 비워 놨어.', '리모컨은 내 거야. …농담이야. 너 줄게.', '아무 말 안 해도 돼. 그냥 있어.', '따뜻한 거 마실래? 코코아 있어.'];
+// 농담 없이 조용한 말만 (안전 카드 mute_jokes). 문구는 content.json 의 safety.rest_lines
+const REST_FALLBACK = ['어서 와. 좀 쉬다 가.', '여기 앉아. 자리 비워 놨어.', '아무 말 안 해도 돼. 그냥 있어.', '따뜻한 거 마실래? 코코아 있어.'];
 function quietTent() {
+  const REST_LINES = C.special_cards.safety.rest_lines || REST_FALLBACK;
   const line = REST_LINES[0];
   stage(`<div class="rest">
       <img src="img/rest.jpg" alt="" draggable="false">
@@ -690,7 +732,7 @@ const ALBUM_ORDER = () => [...C.cards.map((c) => c.id), 'navidad', 'birthday', '
 function renderAlbum() {
   const ids = ALBUM_ORDER();
   const got = ids.filter((id) => S.album[id]).length;
-  const letters = S.lettersOpened.map((n) => LETTERS.find((l) => l.no === n)).filter(Boolean).sort((a, b) => a.no - b.no);
+  const letters = S.lettersOpened.map((n) => LETTERS.find((l) => l.no === n)).filter(Boolean).sort((a, b) => L.letterOrdinal(LETTERS, a.no) - L.letterOrdinal(LETTERS, b.no));
   $('#s-album').innerHTML = `
     <div class="h2">앨범 <small>${got} / ${ids.length}</small></div>
     <div class="notice">${esc(C.album_screen.capture_notice)}</div>
@@ -704,8 +746,8 @@ function renderAlbum() {
       return `<button class="slot got ${leg ? 'leg' : c.grade === 'shiny' ? 'shy' : ''}" data-id="${id}"><img src="${imgOf(id) || 'img/cards/card_back.jpg'}" alt="${esc(c.name_ko)}" loading="lazy">${n ? `<span class="n">${n}</span>` : ''}${a.count > 1 ? `<span class="cnt">×${a.count}</span>` : ''}</button>`;
     }).join('')}</div>
     <div class="letters">
-      <div class="h2" style="font-size:19px">편지함 <small>${letters.length}통 · 다음 편지까지 카드 ${L.cardsToNextLetter(S.draws.filter((d) => !d.isSafety).length)}장</small></div>
-      ${letters.length ? letters.map((l) => `<button data-l="${l.no}">✉️ <span>${esc(l.from)}<br><small style="opacity:.6">${l.no}번째 편지</small></span></button>`).join('')
+      <div class="h2" style="font-size:19px">편지함 <small>${letters.length}통 · ${(() => { const n = L.cardsToNextLetter(S.draws.filter((d) => !d.isSafety).length, LETTERS); return n == null ? '받을 편지는 모두 받았어요' : '다음 편지까지 카드 ' + n + '장'; })()}</small></div>
+      ${letters.length ? letters.map((l) => `<button data-l="${l.no}">✉️ <span>${esc(l.from)}<br><small style="opacity:.6">${L.letterOrdinal(LETTERS, l.no)}번째 편지</small></span></button>`).join('')
         : '<p class="hint" style="text-align:left">카드 7장을 받을 때마다 편지가 와요.</p>'}
     </div>`;
   $('#s-album').querySelectorAll('.slot').forEach((b) => (b.onclick = () => albumTap(b.dataset.id)));
@@ -745,13 +787,15 @@ function albumTap(id) {
   };
 }
 function sheet(html) {
+  if (!$('#sheet').classList.contains('on')) pushHist();
   $('#sheetIn').innerHTML = html; $('#sheet').classList.add('on'); $('#sheetIn').scrollTop = 0;
-  $('#sheetIn').querySelector('[data-close]')?.addEventListener('click', closeSheet);
+  $('#sheetIn').querySelectorAll('[data-close]').forEach((x) => x.addEventListener('click', closeSheet));
 }
 function closeSheet() { $('#sheet').classList.remove('on'); }
 
 // ================= 출석 달력 =================
 let calMonth = null;
+function renderCalTab() { $('#s-cal').innerHTML = '<div id="calBox"></div>'; renderCal(); }
 function renderCal() {
   const t = today();
   calMonth ||= t.slice(0, 7);
@@ -769,13 +813,12 @@ function renderCal() {
   }
   const canNext = calMonth < t.slice(0, 7);
   $('#calBox').innerHTML = `
-    <div class="h2" style="font-size:19px;margin-top:22px">🏮 출석 달력</div>
+    <div class="h2">🏮 출석 달력 <small>연속 ${current}일 · 최고 ${best}일</small></div>
     <div class="monthbar"><button id="pm">‹</button><b>${y}년 ${m}월</b><button id="nm" ${canNext ? '' : 'style="visibility:hidden"'}>›</button></div>
     <div class="cal">${cells}</div>
     <div class="legend"><span><i class="stamp normal"></i>보통</span><span><i class="stamp shiny"></i>반짝</span><span><i class="stamp legendary"></i>전설</span><span>🕯️ 쉬어 간 날</span></div>
-    <p class="fine">빈칸은 그냥 쉰 날이에요.</p>`;
+    <p class="fine cal-fine">빈칸은 그냥 쉰 날이에요.</p>`;
   const shift = (k) => { const d = new Date(Date.UTC(y, m - 1 + k, 1)); calMonth = d.toISOString().slice(0, 7); renderCal(); };
-  void current; void best;
   $('#pm').onclick = () => shift(-1);
   $('#nm').onclick = () => canNext && shift(1);
 }
@@ -788,7 +831,7 @@ function renderRoro() {
   $('#s-roro').innerHTML = `
     <button class="back" id="roroBack">‹ 천막으로</button>
     <div class="roro-hero">
-      <img class="roro" src="${roroImg('front')}" alt="로로" style="width:170px">
+      <img class="roro" src="${roroPng('front')}" alt="로로" style="width:170px">
       <div><h2 class="jua">로로 <small>RORO</small></h2><p>이 천막의 주인. 루차도르 앵무새.</p></div>
     </div>
     <div class="bubble" style="max-width:none;margin:0 0 14px">"앵무새라고 부르지 마. <b>루차도르</b>라고 불러. 카드는 내가 섞고, 고르는 건 디니가 해. 그게 우리 천막 규칙이야."</div>
@@ -865,9 +908,8 @@ function renderStats() {
       <div>✉️ 받은 편지 <b>${S.lettersOpened.length}통</b></div>
       <div>🏕️ 천막에 온 날 <b>${days}일</b>${firstDay ? ` <small>(${+firstDay.slice(5, 7)}월 ${+firstDay.slice(8)}일부터)</small>` : ''}</div>
     </div>
-    <div id="calBox"></div>`;
+    `;
   $('#s-stats').querySelectorAll('.top3 [data-id]').forEach((b) => (b.onclick = () => albumTap(b.dataset.id)));
-  renderCal();
 }
 
 // ================= 로로의 로또 =================
@@ -928,12 +970,16 @@ function renderSettings() {
     <div class="row"><div>${esc(N.toggle.label)}<small>카드를 안 뽑은 날만, 하루 한 번</small></div><button class="tog ${st.notifications ? 'on' : ''}" id="tN"></button></div>
     <div class="row"><div>${esc(N.toggle.time_label)}</div><select id="tT">${times.map((x) => `<option ${x === st.notifyTime ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
     <div class="row"><div>${esc(C.draw_interaction.sound_settings.toggle.label)}<small>폰이 무음이면 소리가 안 나요</small></div><button class="tog ${st.sound ? 'on' : ''}" id="tS"></button></div>
-    <div class="row"><div>배경음악<small>천막 음악, 로또 음악, 전설 카드 노래</small></div><button class="tog ${st.music !== false ? 'on' : ''}" id="tM"></button></div>
+    <div class="row"><div>배경음악<small>천막 음악, 로또 음악, 전설 카드 노래</small></div><button class="tog ${st.music === true ? 'on' : ''}" id="tM"></button></div>
     ${perm === 'denied' ? '<div class="tip">폰 설정에서 이 앱의 알림이 꺼져 있어요.</div>' : ''}
     ${perm === 'unsupported' && !standalone ? '<div class="tip">아이폰은 <b>홈 화면에 추가</b>한 뒤에 알림을 켤 수 있어요.</div>' : ''}
     ${!standalone ? '<button class="btn cream" id="instBtn" style="margin-top:16px">📲 앱으로 설치하기</button>' : ''}
-    <button class="btn ghost" id="quitBtn" style="color:var(--chili);border-color:#e3b3ae">🚪 앱 닫기</button>
-    <p style="color:var(--muted);font-size:12px;margin-top:16px">기록은 이 폰에만 저장돼요.</p>`);
+    <div class="row" style="border-bottom:0;padding-bottom:4px"><div>기록 백업<small>${st.lastBackup ? `마지막으로 내보낸 날 ${esc(st.lastBackup)}` : '폰을 바꾸거나 앱을 지워도 기록을 지킬 수 있어요'}</small></div></div>
+    <div class="twobtn"><button class="btn cream" id="bkOut">📤 기록 내보내기</button><button class="btn cream" id="bkIn">📥 기록 불러오기</button></div>
+    <input type="file" id="bkFile" accept=".json,application/json" hidden>
+    <button class="btn ghost" id="quitBtn" style="color:var(--chili);border-color:#e3b3ae">🚪 나가기</button>
+    <p class="small-note">※ 아이폰에서는 알림이 오지 않을 수 있어요.</p>
+    <p class="small-note">기록은 이 폰에만 저장돼요. 가끔 ‘기록 내보내기’로 파일을 만들어 두세요.</p>`);
   $('#tN').onclick = async () => {
     st.notifications = !st.notifications;
     if (st.notifications && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
@@ -941,9 +987,57 @@ function renderSettings() {
   };
   $('#tT').onchange = (e) => { st.notifyTime = e.target.value; save(); setupNotify(); };
   $('#tS').onclick = () => { st.sound = !st.sound; save(); renderSettings(); };
-  $('#tM').onclick = () => { st.music = st.music === false; save(); audioInit(); musicSync(); renderSettings(); };
+  $('#tM').onclick = () => { st.music = st.music !== true; save(); audioInit(); musicSync(); renderSettings(); };
   $('#instBtn')?.addEventListener('click', installGuide);
   $('#quitBtn').onclick = exitSheet;
+  $('#bkOut').onclick = exportBackup;
+  $('#bkIn').onclick = () => $('#bkFile').click();
+  $('#bkFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); };
+}
+
+// ---------- 기록 내보내기·불러오기 ----------
+function exportBackup() {
+  const json = JSON.stringify(L.makeBackup(S, now()), null, 1);
+  const name = `loteria-backup-${today()}.json`;
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  const done = () => { S.settings.lastBackup = today(); save(); toast('기록 파일을 만들었어요', 2500); };
+  try {
+    const file = new File([json], name, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) {
+      navigator.share({ files: [file], title: '로테리아 기록' }).then(done).catch((e) => { if (e?.name !== 'AbortError') { download(); done(); } });
+      return;
+    }
+  } catch {}
+  download(); done();
+}
+const sumLine = (m) => `카드 ${m.cards}장 · 출석 ${m.days}일 · 앨범 ${m.album}장 · 편지 ${m.letters}통${m.first ? `<br><small>${m.first} ~ ${m.last}</small>` : ''}`;
+async function importBackup(file) {
+  let text = '';
+  try { if (file.size > 8e6) throw new Error('big'); text = await file.text(); } catch { sheet(`<h3>기록 불러오기 <button class="x" data-close>×</button></h3><p>파일을 읽을 수 없어요.</p>`); return; }
+  const r = L.parseBackup(text, C);
+  if (!r.ok) { sheet(`<h3>기록 불러오기 <button class="x" data-close>×</button></h3><p>${esc(r.error)}</p><button class="btn cream" data-close>닫기</button>`); return; }
+  const cur = L.backupSummary(S);
+  sheet(`<h3>기록 불러오기 <button class="x" data-close>×</button></h3>
+    <div class="tip" style="margin-top:0"><b>파일</b><br>${sumLine(r.summary)}</div>
+    <div class="tip"><b>지금 이 폰</b><br>${sumLine(cur)}</div>
+    ${r.dropped ? `<p class="small">읽을 수 없는 기록 ${r.dropped}건은 건너뛰었어요.</p>` : ''}
+    <button class="btn" id="bkMerge">합치기 (둘 다 살리기)</button>
+    <button class="btn cream" id="bkOver">덮어쓰기 (파일 기록으로 바꾸기)</button>
+    <button class="btn ghost" style="color:var(--ink);border-color:#cdbb94" data-close>취소</button>`);
+  const finish = (msg) => { hubLine = null; calMonth = null; closeSheet(); go('home'); toast(msg, 3000); };
+  const keepPrev = () => { try { localStorage.setItem(KEY + '_prev', JSON.stringify(S)); } catch {} };
+  $('#bkMerge').onclick = () => { keepPrev(); S = L.mergeState(S, r.state, today()); save(); finish('기록을 합쳤어요'); };
+  $('#bkOver').onclick = () => {
+    sheet(`<h3>정말 덮어쓸까요? <button class="x" data-close>×</button></h3>
+      <p>지금 이 폰의 기록(카드 ${cur.cards}장)이 파일 기록(카드 ${r.summary.cards}장)으로 바뀌어요.</p>
+      <button class="btn" id="bkOver2">네, 덮어쓰기</button>
+      <button class="btn cream" data-close>취소</button>`);
+    $('#bkOver2').onclick = () => { keepPrev(); S = L.overwriteState(S, r.state, today()); save(); finish('기록을 불러왔어요'); };
+  };
 }
 
 // ---------- 알림 ----------
@@ -984,7 +1078,7 @@ async function sendNotify(reg) {
 // ---------- 개발 모드 ----------
 // ---------- 테스트 패널 ----------
 const clearToday = () => { const t = today(); S.draws = S.draws.filter((d) => d.day !== t); delete S.polpeGuard.day; save(); };
-function setClock(iso) { DEV.offset = Date.parse(iso + '+09:00') - Date.now(); sessionStorage.setItem('dev_offset', DEV.offset); }
+function setClock(iso) { DEV.offset = Date.parse(iso + '+09:00') - Date.now(); try { sessionStorage.setItem('dev_offset', DEV.offset); } catch {} }
 function realClock() { DEV.offset = 0; sessionStorage.removeItem('dev_offset'); }
 async function testDraw(cardId, mood = 'meh') {
   closeSheet(); clearToday(); go('today');
@@ -1012,7 +1106,7 @@ function devPanel() {
     ${H('힘든 날')}
     <div class="twobtn">${B('tSafe', '안전 카드')}${B('tTent', '조용한 천막')}</div>
     ${H('편지·삼촌 카드·말풍선')}
-    ${samples.map((l) => `<button class="btn cream" data-letter="${l.no}" style="margin:6px 0;padding:10px;font-size:14.5px">✉️ ${esc(l.from)} (${l.no}번째)</button>`).join('')}
+    ${samples.map((l) => `<button class="btn cream" data-letter="${l.no}" style="margin:6px 0;padding:10px;font-size:14.5px">✉️ ${esc(l.from)} (${L.letterOrdinal(LETTERS, l.no)}번째)</button>`).join('')}
     <div class="twobtn">${B('tUncle', '🎁 삼촌 카드 예시')}${B('tMile', '🎉 연속 출석 축하')}</div>
     <div class="twobtn">${B('tBack', '👋 복귀 인사')}${B('tNoti', '🔔 알림 문구')}</div>
     ${H('시간 바꾸기 (시간대 인사·날짜 확인)')}
@@ -1023,7 +1117,7 @@ function devPanel() {
     ${B('tLotto', '이번 주 로또 다시 받기')}
     ${B('tReset', '기록 전부 지우기', 'ghost" style="color:var(--chili);border-color:var(--chili);margin:6px 0')}
     ${B('tMasterOff', '마스터 모드 끄기', 'ghost" style="margin:6px 0')}
-    <p style="font-size:12px;color:var(--muted)">제목 '디니를 위한 로테리아'를 5번 연속 누르면 켜고 꺼요.</p>`);
+    <p style="font-size:12px;color:var(--muted)">주소 끝에 ?dev=1 을 붙여 연 화면에서만 켜져요. 저장되지 않아요.</p>`);
   const on = (id, f) => { const el = $('#' + id); if (el) el.onclick = f; };
   on('tN', () => testDraw(L.pick(C.cards.filter((c) => c.grade === 'normal')).id, 'happy'));
   on('tS', () => testDraw(L.pick(C.cards.filter((c) => c.grade === 'shiny')).id, 'happy'));
@@ -1093,8 +1187,13 @@ function devPanel() {
     save(); closeSheet(); go('album'); toast('앨범을 다 채웠어요 (기록·달력은 그대로)');
   });
   on('tLotto', () => { S.lotto = { round: null, sets: [] }; save(); closeSheet(); go('lotto'); });
-  on('tMasterOff', () => { ls('master', null); sessionStorage.setItem('dev', ''); location.href = location.pathname; });
-  on('tReset', () => { if (confirm('기록을 전부 지울까요?')) { localStorage.removeItem(KEY); S = load(); save(); closeSheet(); go('today'); } });
+  on('tMasterOff', () => { try { sessionStorage.removeItem('dev_offset'); } catch {} location.href = location.pathname; });
+  on('tReset', () => {
+    // 되돌릴 수 없어서 두 번 확인한다
+    if (!confirm('기록을 전부 지울까요?')) return;
+    if (!confirm('정말 전부 지워요? 되돌릴 수 없어요.\n(먼저 설정에서 ‘기록 내보내기’를 해 두는 걸 권해요)')) return;
+    localStorage.removeItem(KEY); S = load(); save(); closeSheet(); go('today');
+  });
 }
 function checkPlaceholders() {
   const found = [];
@@ -1160,8 +1259,8 @@ function exitApp() {
     <button class="btn cream" id="backIn" style="max-width:280px;margin-top:20px">다시 천막으로</button>`);
   $('#backIn').onclick = (e) => { e.stopPropagation(); location.reload(); };
   try { window.close(); } catch {}
-  // 안드로이드 앱(홈 화면 설치)에서는 기록을 다 되돌리면 앱이 닫힐 때가 있다
-  if (/Android/.test(navigator.userAgent) && isStandalone()) setTimeout(() => { try { history.go(-(history.length - 1)); } catch {} }, 300);
+  // (예전에는 안드로이드에서 history.go 로 기록을 전부 되감았는데, 앱이 멋대로 튕기거나 다른 사이트로 가 버릴 수 있어 뺐다.
+  //  웹앱은 스스로 못 꺼지니 아래 안내대로 폰의 홈/최근 앱 동작으로 나가게 한다)
   // 웹앱은 스스로 꺼질 수 없어서, 폰별로 나가는 방법을 정확히 알려 준다
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const how = ios
@@ -1179,6 +1278,8 @@ function exitApp() {
 // 폰 브라우저는 한 번 눌러야 소리를 낼 수 있어서, 들어가는 버튼으로 음악을 시작한다
 const ENTER_LINES = ['오늘도 왔네! 천막 불 켜 놨어.', '어서 와, 디니. 카드 섞어 놓고 기다렸어.', '로로가 벨트 닦으면서 기다리는 중.', '오늘 천막은 디니 자리부터 비워 놨어.'];
 function splash() {
+  // 오늘 이미 들어왔으면 건너뛴다 (하루 첫 방문에만 '천막 들어가기')
+  if (S.seenSplash && S.splashDay === today()) return Promise.resolve();
   return new Promise((done) => {
     const first = !S.seenSplash, md = L.monthDay(today());
     const label = md === '03-15' ? '🎂 생일 천막 들어가기' : md === '12-24' || md === '12-25' ? '🎄 크리스마스 천막 들어가기' : '🏮 천막 들어가기';
@@ -1186,13 +1287,13 @@ function splash() {
     stage(`<div class="splash">
         <img src="img/home.jpg" alt="" draggable="false">
         <div class="sp-top"><h1 class="jua">디니를 위한<br>로테리아</h1><small>LOTERÍA PARA DINI</small></div>
-        <div class="sp-bottom"><p>${esc(sub)}</p><button class="btn" id="enterBtn">${label}</button><span>🔊 소리를 켜면 천막 음악이 나와요</span>${isStandalone() ? '' : '<button class="sp-install" id="spInstall">📲 앱으로 설치하는 법</button>'}</div>
+        <div class="sp-bottom"><p>${esc(sub)}</p><button class="btn" id="enterBtn">${label}</button><span>🔊 효과음이 나와요 · 배경음악은 설정에서 켤 수 있어요</span>${isStandalone() ? '' : '<button class="sp-install" id="spInstall">📲 앱으로 설치하는 법</button>'}</div>
       </div>`, 'splash-stage');
     $('#spInstall')?.addEventListener('click', (e) => { e.stopPropagation(); installGuide(); });
     $('#enterBtn').onclick = (e) => {
       e.stopPropagation();
       audioInit(); askMotion(); SFX.ctx?.resume?.();
-      S.seenSplash = true; save();
+      S.seenSplash = true; S.splashDay = today(); save(); pushHist();
       const sp = $('.splash'); sp.classList.add('out');
       setTimeout(() => { stageOff(); done(); }, 450);
     };
@@ -1208,18 +1309,9 @@ async function boot() {
   try { navigator.storage?.persist?.(); } catch {}
   document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => { if (!busy) go(b.dataset.tab); }));
   $('#gearBtn').onclick = () => !busy && renderSettings();
-  let titleTaps = 0, titleT = null;
-  document.querySelector('header h1').addEventListener('click', () => {
-    titleTaps++; clearTimeout(titleT); titleT = setTimeout(() => (titleTaps = 0), 1500);
-    if (titleTaps < 5) return;
-    titleTaps = 0;
-    const turnOn = ls('master') !== '1';
-    ls('master', turnOn ? '1' : null); sessionStorage.setItem('dev', turnOn ? '1' : '');
-    toast(turnOn ? '🧪 마스터 모드 켜짐' : '마스터 모드 꺼짐', 1500);
-    setTimeout(() => (location.href = location.pathname), 900);
-  });
   $('#exitHdr').onclick = () => !busy && exitSheet();
   $('#sheet').onclick = (e) => { if (e.target.id === 'sheet') closeSheet(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sheet').classList.contains('on')) closeSheet(); });
   $('#polpe').onclick = polpeTap;
   if (DEV.on) { window.__dev = { DEV, get S() { return S; }, set S(v) { S = v; }, go, save, L, C, MUSIC, SFX };
     $('#dev').style.display = 'grid'; $('#dev').onclick = () => !busy && devPanel(); checkPlaceholders(); }
@@ -1233,21 +1325,41 @@ async function boot() {
   document.addEventListener('pointerdown', () => { audioInit(); if (!busy) musicSync(); }, { once: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && exiting) location.reload(); });
   document.addEventListener('visibilitychange', () => { if (!SFX.ctx) return; document.hidden ? SFX.ctx.suspend() : SFX.ctx.resume(); });
-  let shownDay = today();
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden || busy || stageEl().classList.contains('on')) return;
-    if (today() !== shownDay) { shownDay = today(); go(tab); }
-  });
   go('home');
   tabStack = [];
-  // 폰의 뒤로가기 → 앱을 나가지 않고 이전 단계로
+  // 폰의 뒤로가기 → 앱이 닫히지 않고 이전 단계로 (창·카드 상세는 닫기, 홈에서는 나가기 화면)
   try { history.replaceState({ lot: 0 }, ''); history.pushState({ lot: 1 }, ''); } catch {}
+  // 브라우저는 손으로 누르기 전에 쌓은 기록은 뒤로가기에서 건너뛰므로, 첫 터치에 한 칸 더 쌓는다
+  document.addEventListener('pointerdown', pushHist, { once: true });
   addEventListener('popstate', () => {
     if (exiting) return;
     handleBack();
-    try { history.pushState({ lot: 1 }, ''); } catch {}
+    pushHist();
   });
+  // ---- 새벽 5시가 지나면(앱을 켜 둔 채여도) 새 하루 화면으로
+  let shownDay = today(), swUpdated = false;
+  const idle = () => !busy && !stageEl().classList.contains('on') && !$('#sheet').classList.contains('on') && !exiting;
+  const dayCheck = () => {
+    if (!idle()) return;
+    if (swUpdated) { location.reload(); return; }
+    if (today() === shownDay) return;
+    shownDay = today(); hubLine = null; calMonth = null;
+    go(tab === 'roro' ? 'home' : tab, { back: true });
+    toast('새 하루가 시작됐어요 · 오늘 카드가 와 있어요', 3000);
+  };
+  setInterval(dayCheck, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) dayCheck(); });
+  addEventListener('focus', dayCheck); addEventListener('pageshow', dayCheck);
+  window.__dayCheck = dayCheck;
   splash().then(() => { if (L.dateCardFor(S, today())) go('today'); else musicSync(); });
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(setupNotify).catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // 새 버전이 받아지면 조용히 새로 고친다 (처음 설치할 때는 그대로). 보고 있는 화면이 끝난 뒤에.
+    const hadCtl = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl) { swUpdated = true; dayCheck(); } });
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      setupNotify();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
 }
 boot();

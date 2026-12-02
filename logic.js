@@ -20,6 +20,12 @@ const toMs = (d) => Date.parse(d + 'T00:00:00Z');
 export const addDays = (d, n) => new Date(toMs(d) + n * DAY).toISOString().slice(0, 10);
 export const diffDays = (a, b) => Math.round((toMs(b) - toMs(a)) / DAY); // b - a
 export const dow = (d) => new Date(toMs(d)).getUTCDay(); // 0=일
+// 다음 새벽 5시(한국 시간)까지 남은 ms
+export function msToNextDay(now = Date.now()) {
+  const t = new Date(+now + KST - 5 * 3600000);
+  const next = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1);
+  return next - (+now + KST - 5 * 3600000);
+}
 export const monthDay = (d) => d.slice(5);
 export const year = (d) => +d.slice(0, 4);
 
@@ -52,7 +58,7 @@ export function newState(today) {
   return {
     v: 1,
     startDay: today,
-    settings: { notifications: true, notifyTime: '20:00', sound: true },
+    settings: { notifications: true, notifyTime: '20:00', sound: true, music: false },
     draws: [],            // {day,mood,tiredLevel,cardId,grade,fortuneIdx,warmIdx,menuIdx,fortuneText,isSafety,at}
     cardLastDrawn: {},
     legendaryLast: {},
@@ -67,6 +73,7 @@ export function newState(today) {
     lotto: { round: null, sets: [] },
     last: { greeting: null, notif: null, dinner: null },
     polpeGuard: { day: null, used: [] },
+    splashDay: null,      // 천막 들어가기를 누른 날 (하루 첫 방문에만 보여 줌)
   };
 }
 
@@ -141,41 +148,73 @@ export function drawnToday(S, today) {
   return S.draws.find((d) => d.day === today && !d.isSafety) || null;
 }
 
-// 카드 고르기만 한다 (상태는 안 바꿈). 결과 → commitDraw.
-export function chooseCard(S, C, today, mood, rng = Math.random, force = null) {
+// ---------- 카드 고르기 ----------
+// 최근 이 날수 안에 본 카드는 가능하면 피한다 (예전: 보통 3일, 반짝 7일)
+export const RECENT_DAYS = 7;
+// 고른 기분의 카드가 모자랄 때 빌려 오는 이웃 기분
+export const BORROW = { happy: ['meh'], meh: ['happy', 'tired'], tired: ['meh'], drank: ['meh', 'happy'] };
+export function recentCardIds(S, today, days = RECENT_DAYS) {
+  const ids = new Set();
+  for (const d of S.draws) if (!d.isSafety && d.cardId && d.day <= today && diffDays(d.day, today) < days) ids.add(d.cardId);
+  return ids;
+}
+// 한 장 고르기 (상태는 안 바꿈). exclude = 같은 판에서 이미 나온 카드(겹침 방지)
+export function chooseCard(S, C, today, mood, rng = Math.random, force = null, exclude = new Set()) {
   const date = dateCardFor(S, today);
   if (date) return { cardId: date, grade: 'legendary', mood: null, tier: 'date' };
 
   let tier = 'base';
   if (mood === 'tired') tier = isHeavyWeek(S, today) ? 'heavy_week' : 'tired';
-  // 연속 출석 보너스: 하루마다 +0.1%p (뽈페·디니)
+  // 연속 출석 보너스: 하루마다 +per_day (뽈페·디니), 상한 max
   const SB = C.draw_rules.streak_bonus;
   const streakDays = SB ? streaks(S, today).current : 0;
   let bonus = SB ? streakDays * SB.per_day : 0;
   if (SB && SB.max != null) bonus = Math.min(bonus, SB.max);
   const legRate = TIER_RATE.legendary[tier] + bonus;
 
-  if (force === 'polpe' || (!force && legendaryReady(S, 'polpe', today) && rng() < legRate))
+  if (force === 'polpe' || (!force && !exclude.has('polpe') && legendaryReady(S, 'polpe', today) && rng() < legRate))
     return { cardId: 'polpe', grade: 'legendary', mood, tier };
-  if (force === 'la_dini' || (!force && legendaryReady(S, 'la_dini', today) && rng() < legRate))
+  if (force === 'la_dini' || (!force && !exclude.has('la_dini') && legendaryReady(S, 'la_dini', today) && rng() < legRate))
     return { cardId: 'la_dini', grade: 'legendary', mood, tier };
 
-  const pool = C.cards.filter((c) => c.moods.includes(mood));
-  const rested = (c) => {
-    const last = S.cardLastDrawn[c.id];
-    return last == null || diffDays(last, today) >= (c.grade === 'shiny' ? 7 : 3);
-  };
-  const shiny = pool.filter((c) => c.grade === 'shiny' && rested(c));
-  const normal = pool.filter((c) => c.grade === 'normal' && rested(c));
+  const recent = recentCardIds(S, today);
+  const free = (c) => !exclude.has(c.id) && !recent.has(c.id);
+  const own = C.cards.filter((c) => c.moods.includes(mood));
+  const shiny = own.filter((c) => c.grade === 'shiny' && free(c));
+  let normal = own.filter((c) => c.grade === 'normal' && free(c));
+  // 고를 카드가 4장 미만이면 이웃 기분 카드를 빌려 와서 같은 그림이 며칠 만에 또 나오지 않게 한다
+  if (normal.length < 4) {
+    const lend = C.cards.filter((c) => c.grade === 'normal' && !c.moods.includes(mood) && (BORROW[mood] || []).some((m) => c.moods.includes(m)) && free(c));
+    normal = normal.concat(lend);
+  }
   const shinyRate = C.draw_rules.shiny_rate[tier];
   let card;
   const wantShiny = force === 'shiny' || (!force && rng() < shinyRate);
   if (wantShiny && shiny.length) card = pick(shiny, rng);
-  else card = pick(normal, rng) || pick(shiny, rng) || leastRecent(S, pool);
+  else card = pick(normal, rng) || pick(shiny, rng) || leastRecent(S, C.cards.filter((c) => c.moods.includes(mood) && !exclude.has(c.id))) || leastRecent(S, C.cards.filter((c) => !exclude.has(c.id)));
   return { cardId: card.id, grade: card.grade, mood, tier };
 }
 function leastRecent(S, pool) {
   return [...pool].sort((a, b) => (S.cardLastDrawn[a.id] || '').localeCompare(S.cardLastDrawn[b.id] || ''))[0];
+}
+// 엎어 놓은 4장을 미리 정해 둔다. 디니가 고른 칸이 그대로 오늘의 카드가 된다.
+// 칸마다 같은 확률로 굴리고(고른 칸의 확률 = 예전 한 장 뽑기 확률), 같은 카드는 한 판에 두 번 안 나온다.
+export function chooseCandidates(S, C, today, mood, rng = Math.random, force = null, n = 4) {
+  const date = dateCardFor(S, today);
+  if (date || (force && force !== 'shiny')) {
+    const one = chooseCard(S, C, today, mood, rng, force);
+    return Array.from({ length: n }, () => ({ ...one }));
+  }
+  const out = [], used = new Set();
+  for (let i = 0; i < n; i++) {
+    const ch = chooseCard(S, C, today, mood, rng, force, used);
+    used.add(ch.cardId); out.push(ch);
+  }
+  return out;
+}
+// 하루 쉬는 날: 오늘 '많이 힘든 날' 안전 카드가 나왔고 카드는 아직 안 뽑았나
+export function restedToday(S, today) {
+  return !drawnToday(S, today) && S.draws.some((d) => d.day === today && d.isSafety);
 }
 
 export function cardData(C, id) {
@@ -268,6 +307,7 @@ export function commitDraw(S, C, today, choice, tiredLevel = null, rng = Math.ra
   if (choice.mood === 'drank' && HM.length) {
     const hi = pickIdx(HM.length, H, (i) => `hangover:${i}`, today, 14, rng);
     H[`hangover:${hi}`] = today; rec.hangoverIdx = hi; hangover = HM[hi];
+    menu = ''; // 술 마신 날은 해장 메뉴만 보여 준다 (카드 기본 메뉴는 숨김)
   }
 
   // 로로 한마디: 보통·반짝 = 기분별 소개, 뽈페·크리스마스 = 반응
@@ -319,19 +359,29 @@ export function rebuildResult(S, C, rec) {
   else if (rec.cardId === 'la_dini') { fortune = rec.fortuneText; warm = c.warm_lines?.[rec.warmIdx] ?? c.warm_lines?.[0] ?? ''; }
   else { fortune = c.fortunes[rec.fortuneIdx]; warm = c.warm_lines[rec.warmIdx]; menu = c.menus[rec.menuIdx]; }
   const hangover = rec.hangoverIdx != null ? C.hangover?.menus?.[rec.hangoverIdx] || '' : '';
-  return { cardId: rec.cardId, grade: rec.grade, card: c, fortune, warm, menu, hangover, roro: null, dinner: null, replay: true };
+  if (hangover) menu = '';
+  return { cardId: rec.cardId, grade: rec.grade, card: c, fortune, warm, menu, hangover, roro: null, dinner: null, replay: true, mood: rec.mood };
 }
 
 // ---------- 편지 ----------
-// 카드 n장째에 열릴 편지 번호 (7장마다). 내용이 없으면 null (건너뜀)
-export function letterForCount(total, letters) {
-  if (!total || total % 7) return null;
-  const no = total / 7;
-  const L = letters.find((l) => l.no === no);
-  return L && isFilled(L.body) ? L : null;
+// 내용이 채워진 편지만 번호 순서대로 줄을 세우고, k번째 편지는 카드 7k장째에 온다 (7·14·21·28·35…).
+// 빈 칸(내용 없음)은 줄에 안 들어가고, 나중에 채우면 그 순서 자리로 들어간다.
+export const filledLetters = (letters) => letters.filter((l) => isFilled(l.body)).sort((a, b) => a.no - b.no);
+export function letterOrdinal(letters, no) {
+  const i = filledLetters(letters).findIndex((l) => l.no === no);
+  return i < 0 ? no : i + 1;
 }
-export function cardsToNextLetter(total) {
-  return 7 - (total % 7);
+// 카드 total장 기준으로 와 있는데 아직 안 연 첫 편지
+export function letterDue(total, letters, opened = []) {
+  const f = filledLetters(letters);
+  for (let k = 0; k < f.length && 7 * (k + 1) <= total; k++) if (!opened.includes(f[k].no)) return f[k];
+  return null;
+}
+// 다음 편지까지 남은 카드 장수. 더 올 편지가 없으면 null
+export function cardsToNextLetter(total, letters) {
+  const f = filledLetters(letters);
+  const delivered = f.filter((_, k) => 7 * (k + 1) <= total).length;
+  return delivered >= f.length ? null : 7 * (delivered + 1) - total;
 }
 
 // ---------- 삼촌 카드 ----------
@@ -369,3 +419,93 @@ export function ballColor(n) {
 
 // ---------- 금지어 ----------
 export const FORBIDDEN = /팬(?!케이크)|방송/;
+
+// ---------- 기록 내보내기·불러오기 ----------
+export const BACKUP_APP = 'dini_loteria';
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+export function makeBackup(S, now = Date.now()) {
+  return { app: BACKUP_APP, version: 1, exportedAt: new Date(+now).toISOString(), state: S };
+}
+export function backupSummary(st) {
+  const cards = (st.draws || []).filter((d) => !d.isSafety).length;
+  const days = attendedDays({ draws: st.draws || [] });
+  return {
+    cards, days: days.length, first: days[0] || null, last: days[days.length - 1] || null,
+    album: Object.keys(st.album || {}).length, letters: (st.lettersOpened || []).length,
+  };
+}
+// 파일 글자 → {ok, state, summary, dropped} 또는 {ok:false, error}
+export function parseBackup(text, C = null) {
+  let o;
+  try { o = JSON.parse(text); } catch { return { ok: false, error: '파일을 읽을 수 없어요. 로테리아에서 내보낸 파일이 맞는지 확인해 주세요.' }; }
+  const st = o && o.app === BACKUP_APP && o.state ? o.state : o;
+  if (!st || typeof st !== 'object' || Array.isArray(st) || !Array.isArray(st.draws) || typeof st.album !== 'object' || st.album === null)
+    return { ok: false, error: '로테리아 기록 파일이 아니에요.' };
+  if (o.app === BACKUP_APP && typeof o.version === 'number' && o.version > 1)
+    return { ok: false, error: '더 새로운 버전에서 만든 파일이라 이 앱에서는 읽을 수 없어요.' };
+  if (st.draws.length > 20000) return { ok: false, error: '기록이 너무 커서 읽지 않았어요.' };
+  const known = C ? new Set([...C.cards.map((c) => c.id), ...Object.keys(C.special_cards)]) : null;
+  let dropped = 0;
+  const draws = [];
+  for (const d of st.draws) {
+    const okShape = d && typeof d === 'object' && typeof d.day === 'string' && DAY_RE.test(d.day) && (d.isSafety || typeof d.cardId === 'string');
+    if (!okShape || (!d.isSafety && known && !known.has(d.cardId))) { dropped++; continue; }
+    draws.push(d);
+  }
+  const album = {};
+  for (const [id, a] of Object.entries(st.album)) {
+    if (known && !known.has(id)) { dropped++; continue; }
+    if (!a || typeof a !== 'object' || !Array.isArray(a.fortunes) || typeof a.first !== 'string') { dropped++; continue; }
+    album[id] = { first: a.first, count: Math.max(+a.count || 0, a.fortunes.length), fortunes: a.fortunes.filter((f) => f && typeof f.day === 'string') };
+  }
+  const state = { ...st, draws, album };
+  return { ok: true, state, summary: backupSummary(state), dropped };
+}
+const uniq = (...as) => [...new Set(as.flat().filter((x) => x != null))];
+const maxDate = (a, b) => (a && b ? (a > b ? a : b) : a || b);
+const minDate = (a, b) => (a && b ? (a < b ? a : b) : a || b);
+function maxMap(a = {}, b = {}) {
+  const o = { ...a };
+  for (const [k, v] of Object.entries(b)) o[k] = maxDate(o[k], v);
+  return o;
+}
+// 합치기: 지금 폰 기록 + 파일 기록. 같은 날 같은 카드는 한 번만 센다. 설정은 지금 폰 것을 유지.
+export function mergeState(cur, inc, today) {
+  const base = newState(today);
+  const out = { ...base, ...cur };
+  const seen = new Set(), draws = [];
+  for (const d of [...cur.draws, ...inc.draws]) {
+    const k = `${d.day}|${d.isSafety ? 's' : d.cardId}`;
+    if (seen.has(k)) continue;
+    seen.add(k); draws.push(d);
+  }
+  draws.sort((a, b) => a.day.localeCompare(b.day) || (a.at || 0) - (b.at || 0));
+  out.draws = draws;
+  out.startDay = minDate(cur.startDay, inc.startDay) || base.startDay;
+  out.cardLastDrawn = maxMap(cur.cardLastDrawn, inc.cardLastDrawn);
+  out.legendaryLast = maxMap(cur.legendaryLast, inc.legendaryLast);
+  out.lineHistory = maxMap(cur.lineHistory, inc.lineHistory);
+  out.navidadYears = uniq(cur.navidadYears || [], inc.navidadYears || []);
+  out.lettersOpened = uniq(cur.lettersOpened || [], inc.lettersOpened || []);
+  out.uncleCardsShown = uniq(cur.uncleCardsShown || [], inc.uncleCardsShown || []);
+  out.rewardCheck = { ...(inc.rewardCheck || {}), ...(cur.rewardCheck || {}) };
+  out.laDiniFirstSeen = minDate(cur.laDiniFirstSeen, inc.laDiniFirstSeen) || null;
+  const album = {};
+  for (const id of uniq(Object.keys(cur.album || {}), Object.keys(inc.album || {}))) {
+    const a = cur.album[id], b = inc.album?.[id];
+    if (!a || !b) { album[id] = a || b; continue; }
+    const fs = [], fk = new Set();
+    for (const f of [...a.fortunes, ...b.fortunes]) { const k = f.day + '|' + f.text; if (!fk.has(k)) { fk.add(k); fs.push(f); } }
+    fs.sort((x, y) => x.day.localeCompare(y.day));
+    album[id] = { first: minDate(a.first, b.first), count: Math.max(a.count, b.count, fs.length), fortunes: fs };
+  }
+  out.album = album;
+  out.attendance = { ...(cur.attendance || base.attendance), milestonesShown: uniq(cur.attendance?.milestonesShown || [], inc.attendance?.milestonesShown || []) };
+  if ((inc.lotto?.round || 0) > (cur.lotto?.round || 0)) out.lotto = inc.lotto;
+  out.seenSplash = cur.seenSplash || inc.seenSplash;
+  return out;
+}
+// 덮어쓰기: 기록은 파일 것으로, 설정은 이 폰 것을 유지
+export function overwriteState(cur, inc, today) {
+  return { ...newState(today), ...inc, settings: { ...newState(today).settings, ...(cur.settings || {}) }, splashDay: cur.splashDay };
+}

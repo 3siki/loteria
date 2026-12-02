@@ -1,10 +1,11 @@
 // 오프라인 캐시 + 하루 한 번 알림 (Android 크롬 홈 화면 앱: periodic sync)
-const VER = 'dini-v4';
+const VER = 'dini-v5'; // 앱 파일이나 그림을 바꾸면 숫자를 올린다 (옛 캐시는 새 버전이 켜질 때 지워짐)
 const SHELL = [
   './', 'index.html', 'app.js', 'logic.js', 'manifest.webmanifest',
   'data/content.json', 'data/letters.json',
   'img/cards/card_back.jpg', 'img/cards/safety.jpg', 'img/cards/polsal_fetish_icon.jpg',
   'img/roro/front.jpg', 'img/roro/face1.jpg', 'img/roro/face2.jpg', 'img/roro/face3.jpg', 'img/roro/face4.jpg', 'img/roro/face5.jpg',
+  'img/roro/front.png', 'img/roro/face1.png', 'img/roro/face2.png', 'img/roro/face3.png', 'img/roro/face4.png', 'img/roro/face5.png',
   'img/icon192.png',
 ];
 
@@ -15,20 +16,27 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VER && k !== 'dini-state').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// 앱 파일·데이터는 새것 먼저(오프라인이면 캐시), 그림·글꼴은 캐시 먼저
+// 앱 파일·데이터는 새것 먼저(오프라인이면 캐시).
+// 그림·소리·글꼴은 캐시에 있는 걸 먼저 보여 주고, 뒤에서 새것을 받아 캐시를 갱신한다 (stale-while-revalidate)
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   const isAsset = /\.(jpg|png|mp3|woff2?)$/.test(url.pathname) || url.host.includes('fonts.g');
   if (isAsset) {
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res.ok || res.type === 'opaque') { const cp = res.clone(); caches.open(VER).then((c) => c.put(req, cp)); }
-      return res;
+    e.respondWith(caches.open(VER).then((c) => c.match(req).then((hit) => {
+      // 뒤에서 받을 때는 브라우저가 들고 있는 옛 파일 말고 서버에 새것인지 물어본다
+      const net = fetch(req, hit ? { cache: 'no-cache' } : undefined).then((res) => {
+        if ((res.ok && res.status === 200) || res.type === 'opaque') c.put(req, res.clone()).catch(() => {});
+        return res;
+      }).catch(() => hit);
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net;
     })));
   } else if (url.origin === location.origin) {
-    e.respondWith(fetch(req).then((res) => {
-      if (res.ok) { const cp = res.clone(); caches.open(VER).then((c) => c.put(req, cp)); }
+    // 브라우저가 들고 있는 옛 파일 대신 늘 서버에 새것인지 물어본다
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
+      if (res.ok && res.status === 200) { const cp = res.clone(); caches.open(VER).then((c) => c.put(req, cp)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true })));
   }
